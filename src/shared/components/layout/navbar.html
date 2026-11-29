@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<body>
+<header th:fragment="navbar" class="topbar">
+    <button class="mobile-menu icon-button" type="button" data-action="open-sidebar" aria-label="Mở menu"><i data-lucide="menu" aria-hidden="true"></i></button>
+    <div class="admin-breadcrumb" th:if="${adminPage ?: false}"><span>Sonora</span><i data-lucide="chevron-right" aria-hidden="true"></i><strong>Quản trị</strong></div>
+    <div class="topbar-actions">
+        <button class="icon-button" type="button" aria-label="Thông báo"><i data-lucide="bell" aria-hidden="true"></i><span class="notification-dot"></span></button>
+        <button class="avatar-button" type="button" aria-label="Mở tài khoản"><img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=96&q=80&auto=format&fit=crop" alt=""></button>
+    </div>
+</header>
+</body>
+</html>

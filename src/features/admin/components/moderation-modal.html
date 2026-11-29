@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<body>
+<dialog th:fragment="modal" class="modal" id="moderation-modal" aria-labelledby="modal-title">
+    <button class="icon-button modal-close" type="button" data-action="close-modal" aria-label="Đóng"><i data-lucide="x" aria-hidden="true"></i></button>
+    <p class="eyebrow">XÁC NHẬN THAO TÁC</p>
+    <h2 id="modal-title">Từ chối bài hát?</h2>
+    <p class="modal-description">Hãy cho biết lý do để nghệ sĩ có thể cập nhật bài hát.</p>
+    <label for="moderation-note">Lý do kiểm duyệt <span class="required-mark">*</span></label>
+    <textarea id="moderation-note" name="moderationNote" rows="4" placeholder="Nhập lý do..." required></textarea>
+    <div class="modal-actions"><button class="button button-outline" type="button" data-action="close-modal">Hủy</button><button class="button button-danger" type="button" data-action="confirm-moderation">Xác nhận</button></div>
+</dialog>
+</body>
+</html>

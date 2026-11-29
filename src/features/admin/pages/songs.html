@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org" th:replace="~{app/layouts/base :: layout(~{::section})}">
+<head><title>Duyệt bài hát | Sonora</title><link rel="stylesheet" href="/assets/shared/styles/globals.css"><link rel="stylesheet" href="/assets/shared/styles/components.css"><link rel="stylesheet" href="/assets/features/admin/components/admin.css"></head>
+<body>
+<section th:fragment="content" class="admin-page" aria-labelledby="admin-songs-title">
+    <div class="page-heading page-heading-inline"><div><p class="eyebrow">QUẢN TRỊ / BÀI HÁT</p><h1 id="admin-songs-title">Duyệt bài hát.</h1><p class="lede">Kiểm tra nội dung trước khi phát hành công khai.</p></div><button class="button button-outline" type="button" data-action="open-filter"><i data-lucide="sliders-horizontal" aria-hidden="true"></i>Bộ lọc</button></div>
+    <div class="filter-tabs" role="tablist" aria-label="Lọc theo trạng thái"><button class="filter-tab is-active" role="tab" aria-selected="true">Tất cả <span>6</span></button><button class="filter-tab" role="tab" aria-selected="false">Chờ duyệt <span>6</span></button><button class="filter-tab" role="tab" aria-selected="false">Đã duyệt</button><button class="filter-tab" role="tab" aria-selected="false">Từ chối</button><button class="filter-tab" role="tab" aria-selected="false">Đã chặn</button></div>
+    <div class="admin-table" role="table" aria-label="Danh sách bài hát cần kiểm duyệt">
+        <div class="table-head" role="row"><span>Bài hát</span><span>Nghệ sĩ</span><span>Ngày gửi</span><span>Trạng thái</span><span>Thao tác</span></div>
+        <div class="table-row" role="row" th:each="song : ${songs}">
+            <span class="song-info"><div class="song-cover-placeholder"><i data-lucide="music-2" aria-hidden="true"></i></div><strong th:text="${song.title}">Bài hát</strong></span>
+            <span th:text="${song.uploader.fullName}">Nghệ sĩ</span><span th:text="${song.createdAt}">Ngày gửi</span>
+            <span class="status-pill" th:classappend="${song.status.name() == 'PENDING' ? 'status-pill-warning' : (song.status.name() == 'BLOCKED' ? 'status-pill-danger' : '')}"><span></span><span th:text="${song.status.name() == 'PENDING' ? 'Chờ duyệt' : (song.status.name() == 'ACTIVE' ? 'Đã duyệt' : (song.status.name() == 'REJECTED' ? 'Từ chối' : 'Đã chặn'))}">Chờ duyệt</span></span>
+            <span class="table-actions">
+                <form th:if="${song.status.name() == 'PENDING'}" th:action="@{/admin/songs/{id}/approve(id=${song.id})}" method="post"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"><button class="icon-button action-approve" type="submit" aria-label="Duyệt bài hát"><i data-lucide="check" aria-hidden="true"></i></button></form>
+                <form th:if="${song.status.name() == 'PENDING'}" th:action="@{/admin/songs/{id}/reject(id=${song.id})}" method="post" class="inline-action-form"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"><input name="moderationNote" required aria-label="Lý do từ chối" placeholder="Lý do từ chối"><button class="icon-button action-reject" type="submit" aria-label="Từ chối bài hát"><i data-lucide="x" aria-hidden="true"></i></button></form>
+                <form th:if="${song.status.name() == 'ACTIVE'}" th:action="@{/admin/songs/{id}/block(id=${song.id})}" method="post" class="inline-action-form"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"><input name="moderationNote" required aria-label="Lý do chặn" placeholder="Lý do chặn"><button class="icon-button action-block" type="submit" aria-label="Chặn bài hát"><i data-lucide="ban" aria-hidden="true"></i></button></form>
+                <form th:if="${song.status.name() == 'BLOCKED'}" th:action="@{/admin/songs/{id}/unblock(id=${song.id})}" method="post"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"><button class="icon-button action-approve" type="submit" aria-label="Bỏ chặn bài hát"><i data-lucide="unlock" aria-hidden="true"></i></button></form>
+            </span>
+        </div>
+        <div class="table-row" role="row" th:if="${songs == null or #lists.isEmpty(songs)}"><span class="song-info"><div class="song-cover-placeholder"><i data-lucide="music-2" aria-hidden="true"></i></div><strong>Ngày mai</strong></span><span>Lea</span><span>15/09/2026</span><span class="status-pill status-pill-warning"><span></span>Chờ duyệt</span><span class="table-actions"><button class="icon-button action-approve" type="button" data-action="approve" aria-label="Duyệt bài mẫu"><i data-lucide="check" aria-hidden="true"></i></button><button class="icon-button action-reject" type="button" data-action="reject" aria-label="Từ chối bài mẫu"><i data-lucide="x" aria-hidden="true"></i></button></span></div>
+    </div>
+</section>
+</body>
+</html>

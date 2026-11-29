@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"><body>
+<section th:fragment="view" class="view" data-view="song" aria-labelledby="song-title">
+<a class="text-link" href="#search" data-view-link="search"><i data-lucide="arrow-left" aria-hidden="true"></i>Khám phá bài hát</a>
+<div class="detail-hero"><img id="song-cover" alt=""><div><p class="eyebrow">BÀI HÁT</p><h1 id="song-title" tabindex="-1"></h1><p id="song-byline" class="detail-byline"></p><p id="song-meta" class="section-caption"></p><div class="detail-actions" id="song-actions"></div></div></div>
+<div class="detail-columns"><section class="surface-panel" aria-labelledby="song-lyrics-title"><p class="eyebrow">LỜI BÀI HÁT</p><h2 id="song-lyrics-title">Để từng câu hát ở lại.</h2><p id="song-lyrics" class="lyrics-text"></p></section><section aria-labelledby="song-artist-heading"><div class="section-heading"><h2 id="song-artist-heading">Nghệ sĩ</h2></div><div id="song-artist-card"></div></section></div>
+<section class="section-block" aria-labelledby="song-related-title"><div class="section-heading"><h2 id="song-related-title">Tiếp tục khám phá</h2></div><div class="song-list" id="song-related"></div></section>
+</section>
+</body></html>

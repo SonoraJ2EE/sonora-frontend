@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"><body>
+<section th:fragment="view" class="view" data-view="premium" aria-labelledby="premium-title">
+<div class="premium-hero"><div><p class="eyebrow">SONORA PREMIUM</p><h1 id="premium-title" tabindex="-1">Thêm không gian cho <br><em>gu nhạc của bạn.</em></h1><p class="lede">Gom mọi tâm trạng vào những playlist của riêng mình.</p><a class="button button-outline" href="#subscription" data-view-link="subscription">Xem gói đang dùng <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div><div class="premium-hero-note"><i data-lucide="sparkles" aria-hidden="true"></i><strong>Âm nhạc theo cách của bạn.</strong><span>Playlist không giới hạn.<br>Quản lý gói tại một nơi.</span></div></div>
+<section class="rights-comparison" aria-labelledby="rights-title">
+  <div class="section-heading"><div><p class="eyebrow">QUYỀN LỢI TÀI KHOẢN</p><h2 id="rights-title">Một nơi cho người nghe và người sáng tạo.</h2><p class="section-caption">Bắt đầu với USER, mua PREMIUM khi cần thêm không gian, hoặc đăng ký ARTIST để được quản trị viên xét duyệt.</p></div></div>
+  <button class="button button-outline rights-plans-link" type="button" data-premium-action="show-plans">Xem các gói Premium <i data-lucide="arrow-down" aria-hidden="true"></i></button>
+  <p class="rights-artist-note"><i data-lucide="badge-check" aria-hidden="true"></i><span><strong>ARTIST đã bao gồm quyền lợi Premium miễn phí.</strong> Không có gói “Artist Premium” và nghệ sĩ không cần mua thêm Premium.</span></p>
+  <p class="section-caption rights-scroll-hint" id="rights-scroll-hint">Trên màn hình nhỏ, vuốt ngang bảng để so sánh cả ba loại tài khoản.</p>
+  <div class="rights-table-scroll" role="region" aria-label="So sánh quyền lợi USER, PREMIUM và ARTIST" aria-describedby="rights-scroll-hint" tabindex="0">
+    <table class="rights-table">
+      <caption class="sr-only">Quyền lợi và hạn mức tài khoản Sonora</caption>
+      <thead><tr><th scope="col">Quyền lợi</th><th scope="col"><span>USER</span><small>Miễn phí khi đăng ký</small></th><th scope="col" class="rights-premium"><span>PREMIUM</span><small>USER mua gói dịch vụ</small></th><th scope="col"><span>ARTIST</span><small>Quản trị viên phê duyệt</small></th></tr></thead>
+      <tbody>
+        <tr class="rights-group"><th colspan="4" scope="colgroup"><span>Không gian âm nhạc</span></th></tr>
+        <tr><th scope="row">Số playlist tối đa</th><td><strong>5 playlist</strong></td><td class="rights-premium"><strong>Không giới hạn</strong></td><td><strong>Không giới hạn</strong></td></tr>
+        <tr><th scope="row">Tổng âm thanh được lưu</th><td><strong>60 phút</strong></td><td class="rights-premium"><strong>180 phút</strong></td><td><strong>600 phút</strong></td></tr>
+        <tr><th scope="row">Nghe nhạc, yêu thích và lịch sử nghe</th><td>Có</td><td class="rights-premium">Có</td><td>Có</td></tr>
+        <tr><th scope="row">Tải bài hát PRIVATE hoặc PUBLIC</th><td>Có</td><td class="rights-premium">Có</td><td>Có</td></tr>
+        <tr><th scope="row">Sửa, xóa bài hát của chính mình</th><td>Có</td><td class="rights-premium">Có</td><td>Có</td></tr>
+        <tr><th scope="row">Bài PUBLIC cần quản trị viên duyệt</th><td>Bắt buộc</td><td class="rights-premium">Bắt buộc</td><td>Bắt buộc</td></tr>
+        <tr class="rights-group"><th colspan="4" scope="colgroup"><span>Hiểu người nghe của bạn</span></th></tr>
+        <tr><th scope="row">Tổng lượt nghe bài hát của mình</th><td>Có</td><td class="rights-premium">Có</td><td>Có</td></tr>
+        <tr><th scope="row">Thống kê hằng ngày của mình</th><td class="rights-unavailable">Không</td><td class="rights-premium">Có</td><td>Có</td></tr>
+        <tr><th scope="row">Top bài hát của mình theo lượt nghe</th><td class="rights-unavailable">Không</td><td class="rights-premium">Có</td><td>Có</td></tr>
+        <tr class="rights-group"><th colspan="4" scope="colgroup"><span>Dấu ấn nghệ sĩ</span></th></tr>
+        <tr><th scope="row">Trang nghệ sĩ, nghệ danh và huy hiệu đã duyệt</th><td class="rights-unavailable">Không</td><td class="rights-premium rights-unavailable">Không</td><td>Có</td></tr>
+        <tr><th scope="row">Quản lý album / EP</th><td class="rights-unavailable">Không</td><td class="rights-premium rights-unavailable">Không</td><td>Có</td></tr>
+        <tr><th scope="row">Ghim bài hát lên trang nghệ sĩ</th><td class="rights-unavailable">Không</td><td class="rights-premium rights-unavailable">Không</td><td>Có</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="rights-notes">
+    <details><summary>Hạn mức âm thanh được tính thế nào?</summary><p>Tổng thời lượng gồm bài PRIVATE và PUBLIC, kể cả bài đang chờ duyệt hoặc bị chặn. Xóa bài sẽ giải phóng hạn mức. Giới hạn kích thước cho từng tệp vẫn được áp dụng riêng khi tải lên.</p></details>
+    <details><summary>Khi Premium hết hạn thì sao?</summary><p>Bài hát và playlist hiện có được giữ lại. Nếu vượt hạn mức USER (5 playlist hoặc 60 phút âm thanh), bạn cần giảm xuống dưới hạn mức tương ứng hoặc gia hạn trước khi tạo playlist hay tải thêm bài mới.</p></details>
+    <details><summary>Sau khi được duyệt thành nghệ sĩ?</summary><p>Bài hát cũ được giữ nguyên; bài PRIVATE vẫn riêng tư. Đăng xuất rồi đăng nhập lại để nhận quyền ARTIST. Mọi bài PUBLIC vẫn cần quản trị viên kiểm duyệt.</p></details>
+  </div>
+  <div class="rights-application surface-panel"><div><h3>Đưa âm nhạc mang tên bạn đến mọi người.</h3><p class="section-caption">Gửi hồ sơ nghệ sĩ để quản trị viên xét duyệt. Mua Premium không tự cấp quyền ARTIST.</p></div><a class="button button-outline" href="#artist-application" data-view-link="artist-application">Đăng ký nghệ sĩ <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div>
+</section>
+<div data-premium-content="premium"></div>
+</section>
+</body></html>

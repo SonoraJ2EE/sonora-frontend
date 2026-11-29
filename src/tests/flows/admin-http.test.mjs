@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {fileURLToPath} from 'node:url';
+import {createAdminRepository} from '../../features/admin/api/admin-repository.js';
+import {createAccountRepository} from '../../features/account/api/account-repository.js';
+import {createStudioRepository} from '../../features/artist/api/studio-repository.js';
+import {createEngagementRepository} from '../../features/engagement/api/engagement-repository.js';
+test('admin workflows use real HTTP, canonical versions, CSRF and scoped permissions',async t=>{
+    const child=spawn(process.execPath,[fileURLToPath(new URL('../../../tools/workflow_fixture.mjs',import.meta.url)),'--port','0'],{stdio:['ignore','pipe','pipe']});t.after(async()=>{if(child.exitCode===null){child.kill();await once(child,'exit');}});
+    let output='';const origin=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Fixture startup timeout')),10000);child.once('error',reject);child.stdout.on('data',chunk=>{output+=chunk;const match=/http:\/\/127\.0\.0\.1:\d+/.exec(output);if(match){clearTimeout(timer);resolve(match[0]);}});child.stderr.on('data',chunk=>reject(new Error(String(chunk))));});
+    const control=async body=>{const response=await fetch(`${origin}/fixture/control`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(response.status,200);};
+    await control({identity:'demo-admin',adminSeed:true});let csrf='';const fetcher=async(url,options)=>{const response=await fetch(url,options);if(response.ok){const value=await response.clone().json();if(value?.csrf)csrf=value.csrf.token;}return response;};const config={mode:'api',apiBase:`${origin}/api`,csrfToken:()=>csrf};const account=createAccountRepository(config,{fetcher});const admin=createAdminRepository(config,{fetcher});const studio=createStudioRepository(config,{fetcher});const cases=createEngagementRepository(config,{fetcher});await account.getSession();
+    assert.equal((await admin.access()).accessRole,'OWNER');assert.equal((await admin.overview()).counts.pendingSongs,1);assert.equal((await admin.users({q:'Mai An'})).total,1);
+    let user=await admin.user('demo-user');user=await admin.setLock(user.id,{locked:true,reason:'Kiểm tra tài khoản bị báo cáo',until:new Date(Date.now()+3600000).toISOString(),version:user.version});assert.equal(user.locked,true);user=await admin.setLock(user.id,{locked:false,reason:'Đã xác minh xong',version:user.version});assert.equal(user.locked,false);
+    const application=await admin.application('admin-demo-application');assert.equal((await studio.reviewApplication(application.id,'request-changes',{note:'Bổ sung quyền tác phẩm',version:application.version})).status,'CHANGES_REQUESTED');
+    const report=await admin.case('admin-demo-report');await cases.resolveCase(report.id,{status:'RESOLVED',response:'Đã xem xét phản ánh',version:report.version});assert.equal((await admin.overview()).counts.openReports,0);
+    const order=await admin.order('admin-demo-payment');const reviewed=await admin.requestReconciliation(order.id,{reason:'Chưa có quyền Premium',version:order.version,requestId:'http-admin-review'});assert.equal(reviewed.review.status,'REQUESTED');assert.equal(reviewed.entitlementApplied,false);assert.equal((await admin.billing({attention:true})).total,1);
+    const member=await admin.user('demo-artist');const assigned=await admin.setMember(member.id,{accessRole:'SUPPORT',reason:'Nhân sự hỗ trợ thử nghiệm',version:member.version});assert.equal(assigned.accessRole,'SUPPORT');assert.ok((await admin.members()).some(row=>row.id===member.id));
+    const log=await admin.audit({target:order.id});assert.equal(log.total,1);assert.equal((await admin.auditEntry(log.items[0].id)).after.review,'REQUESTED');
+    await account.login({email:'admin-demo-support@example.test',password:'DemoOnly8'});assert.equal((await admin.access()).accessRole,'SUPPORT');await assert.rejects(admin.setMember('demo-user',{accessRole:'OWNER',reason:'Không đủ quyền',version:2}),error=>error.status===403);await assert.rejects(studio.adminSongs(),error=>error.status===403);await assert.rejects(admin.setLock('demo-user',{locked:true,reason:'Không đủ quyền',version:2}),error=>error.status===403);
+    const noCsrf=await fetch(`${origin}/api/admin/payments/${order.id}/review`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'No CSRF',version:1})});assert.equal(noCsrf.status,403);
+    await control({failPath:'/api/admin/overview',status:503});await assert.rejects(admin.overview(),error=>error.status===503);
+});

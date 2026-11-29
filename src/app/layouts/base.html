@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org" th:fragment="layout(content)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${pageTitle ?: 'Sonora'}">Sonora</title>
+    <link rel="stylesheet" href="/assets/shared/styles/globals.css">
+    <link rel="stylesheet" href="/assets/shared/styles/components.css">
+    <link rel="stylesheet" href="/assets/features/admin/components/admin.css" th:if="${adminPage ?: false}">
+</head>
+<body th:classappend="${adminPage ? 'admin-body' : ''}">
+<a class="skip-link" href="#main-content">Bỏ qua đến nội dung</a>
+<div class="app-shell">
+    <aside th:replace="~{shared/components/layout/sidebar :: sidebar(${adminPage ?: false})}"></aside>
+    <div class="sidebar-scrim" data-action="close-sidebar"></div>
+    <main id="main-content" class="main-content">
+        <header th:replace="~{shared/components/layout/navbar :: navbar}"></header>
+        <div class="page-container" th:replace="${content}"></div>
+    </main>
+</div>
+<div th:replace="~{features/music/components/player :: player}"></div>
+<div th:replace="~{features/admin/components/moderation-modal :: modal}"></div>
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script type="module" src="/assets/app/main.js"></script>
+<script src="/assets/features/music/player/player.js"></script>
+</body>
+</html>

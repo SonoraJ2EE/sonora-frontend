@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org" th:replace="~{app/layouts/base :: layout(~{::section})}">
+<head><title>Quản lý thành viên | Sonora</title><link rel="stylesheet" href="/assets/shared/styles/globals.css"><link rel="stylesheet" href="/assets/shared/styles/components.css"><link rel="stylesheet" href="/assets/features/admin/components/admin.css"></head>
+<body>
+<section th:fragment="content" class="admin-page" aria-labelledby="admin-users-title">
+    <div class="page-heading page-heading-inline"><div><p class="eyebrow">QUẢN TRỊ / THÀNH VIÊN</p><h1 id="admin-users-title">Quản lý thành viên.</h1><p class="lede">Theo dõi tài khoản và giữ cộng đồng Sonora lành mạnh.</p></div><button class="button button-outline" type="button" data-action="open-filter"><i data-lucide="sliders-horizontal" aria-hidden="true"></i>Bộ lọc</button></div>
+    <div class="search-large admin-search"><i data-lucide="search" aria-hidden="true"></i><label class="sr-only" for="user-search">Tìm thành viên</label><input id="user-search" type="search" placeholder="Tìm theo tên hoặc email..."></div>
+    <div class="admin-table" role="table" aria-label="Danh sách thành viên">
+        <div class="table-head" role="row"><span>Thành viên</span><span>Vai trò</span><span>Tham gia</span><span>Trạng thái</span><span>Thao tác</span></div>
+        <div class="table-row" role="row" th:each="user : ${users}"><span class="user-cell"><div class="user-avatar-placeholder"><i data-lucide="user" aria-hidden="true"></i></div><strong th:text="${user.fullName}">Thành viên</strong></span><span><span class="role-pill" th:classappend="${user.role.name() == 'ARTIST' ? 'role-artist' : ''}" th:text="${user.role.name() == 'ADMIN' ? 'Quản trị viên' : (user.role.name() == 'ARTIST' ? 'Nghệ sĩ' : 'Người nghe')}">Người nghe</span></span><span th:text="${user.createdAt}">Ngày tham gia</span><span class="status-pill" th:classappend="${user.locked ? 'status-pill-danger' : ''}"><span></span><span th:text="${user.locked ? 'Bị khóa' : 'Hoạt động'}">Hoạt động</span></span><span><form th:action="@{/admin/users/{id}/{action}(id=${user.id}, action=${user.locked ? 'unlock' : 'lock'})}" method="post"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"><button class="icon-button" type="submit" th:attr="aria-label=${user.locked ? 'Mở khóa thành viên' : 'Khóa thành viên'}"><i th:attr="data-lucide=${user.locked ? 'lock-open' : 'lock'}" aria-hidden="true"></i></button></form></span></div>
+        <div class="table-row" role="row" th:if="${users == null or #lists.isEmpty(users)}"><span class="user-cell"><div class="user-avatar-placeholder"><i data-lucide="user" aria-hidden="true"></i></div><strong>Minh Anh</strong></span><span><span class="role-pill">Quản trị viên</span></span><span>02/08/2026</span><span class="status-pill"><span></span>Hoạt động</span><span><button class="icon-button" type="button" aria-label="Mở thao tác với thành viên mẫu"><i data-lucide="more-horizontal" aria-hidden="true"></i></button></span></div>
+    </div>
+</section>
+</body>
+</html>
