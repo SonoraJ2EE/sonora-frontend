@@ -2,6 +2,7 @@ import {createAdminRepository} from '../src/features/admin/api/admin-repository.
 // Local HTTP contract fixture, not authentication or storage for production.
 // node tools/workflow_fixture.mjs --port 8771
 import http from 'node:http';
+import {renderPage} from './html.mjs';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
@@ -26,13 +27,13 @@ const server=http.createServer(async(req,res)=>{
     const url=new URL(req.url,`http://127.0.0.1:${port}`);const route=url.pathname;
     const send=(value,status=200,type='application/json')=>{const body=type==='application/json'?Buffer.from(JSON.stringify(value)):Buffer.isBuffer(value)?value:Buffer.from(value);res.writeHead(status,{'Content-Type':type,'Content-Length':body.length,'Cache-Control':'no-store'});res.end(body);};
     try {
-        if(route==='/') {
-            const index=await readFile(path.join(src,'features/home/pages/index.html'),'utf8');const views=[];
-            for(const [,name] of index.matchAll(/th:replace="~\{(features\/[^ ]+) :: view\}"/g)){const template=await readFile(path.join(src,`${name}.html`),'utf8');views.push(template.slice(template.indexOf('<section th:fragment="view"'),template.lastIndexOf('</section>')+10));}
-            let layout=await readFile(path.join(src,'app/layouts/demo.html'),'utf8');layout=layout.replace('<div th:replace="${content}"></div>',views.join('\n')).replace('</head>','<script>window.SONORA_CONFIG={mode:"api",apiBase:"/api",paymentHosts:[]};</script></head>').replace('<body class="listening-app">','<body class="listening-app"><div class="fixture-label">HTTP API fixture · Dữ liệu kiểm thử, không xác thực hay thanh toán thật</div>');send(layout,200,'text/html; charset=utf-8');return;
+        if(route==='/' || route==='/admin' || route==='/admin/') {
+            const layout = (await renderPage(route.startsWith('/admin') ? 'admin' : 'listener'))
+                .replace('</head>', '<script>window.SONORA_CONFIG={mode:"api",apiBase:"/api",paymentHosts:[]};</script></head>');
+            send(layout,200,'text/html; charset=utf-8');return;
         }
-        if(route.startsWith('/assets/') || route.startsWith('/images/')) {
-            const base=route.startsWith('/assets/')?src:path.join(root,'public');const target=path.resolve(base,decodeURIComponent(route.startsWith('/assets/')?route.slice(8):route.slice(1)));
+        if(route.startsWith('/src/') || route.startsWith('/images/')) {
+            const base=route.startsWith('/src/')?src:path.join(root,'public');const target=path.resolve(base,decodeURIComponent(route.startsWith('/src/')?route.slice(5):route.slice(1)));
             if(!target.startsWith(`${base}${path.sep}`) || target.split(path.sep).includes('tests')) {send({},404);return;}
             const types={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg'};send(await readFile(target),200,types[path.extname(target)]||'application/octet-stream');return;
         }

@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<html lang="vi">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Cổng quản trị nội dung và vận hành Sonora.">
     <title>Đăng nhập | Sonora Admin</title>
     <link rel="icon" href="/images/admin-mark.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/assets/features/admin/app/admin-app.css">
+    <link rel="stylesheet" href="/src/features/admin/app/admin-app.css">
 </head>
 <body class="admin-app">
 <a class="skip-link" href="#admin-main">Đến nội dung chính</a>
@@ -21,6 +21,7 @@
             <p class="eyebrow">Sonora Admin</p>
             <h2 id="admin-login-title">Đăng nhập quản trị</h2>
             <p class="section-caption">Sử dụng tài khoản được cấp quyền để tiếp tục.</p>
+            <p class="section-caption" id="admin-demo-help" hidden>Bản demo: dùng admin@example.test và mật khẩu bất kỳ từ 8 ký tự. Dữ liệu được lưu trên trình duyệt này.</p>
             <p class="field-error" id="admin-login-error" role="alert" tabindex="-1" hidden></p>
             <label for="admin-email">Email công việc<input id="admin-email" name="email" type="email" autocomplete="username" placeholder="ban@sonora.vn" maxlength="254" required></label>
             <label for="admin-password">Mật khẩu<input id="admin-password" name="password" type="password" autocomplete="current-password" required></label>
@@ -37,19 +38,19 @@
         <div class="admin-session"><span id="admin-current-user"></span><button class="button button-outline" id="admin-logout" type="button">Đăng xuất</button></div>
     </header>
     <main class="admin-workspace-main" id="admin-workspace-main" tabindex="-1">
-        <section th:replace="~{features/admin/pages/preview :: view}"></section>
-        <section th:replace="~{features/admin/pages/song-detail :: view}"></section>
-        <section th:replace="~{features/admin/pages/application-detail :: view}"></section>
-        <section th:replace="~{features/admin/pages/user-detail :: view}"></section>
-        <section th:replace="~{features/admin/pages/report-detail :: view}"></section>
-        <section th:replace="~{features/admin/pages/appeal-detail :: view}"></section>
-        <section th:replace="~{features/admin/pages/order-detail :: view}"></section>
-        <section th:replace="~{features/admin/pages/audit-detail :: view}"></section>
+        <!-- include: src/features/admin/pages/preview.html -->
+        <!-- include: src/features/admin/pages/song-detail.html -->
+        <!-- include: src/features/admin/pages/application-detail.html -->
+        <!-- include: src/features/admin/pages/user-detail.html -->
+        <!-- include: src/features/admin/pages/report-detail.html -->
+        <!-- include: src/features/admin/pages/appeal-detail.html -->
+        <!-- include: src/features/admin/pages/order-detail.html -->
+        <!-- include: src/features/admin/pages/audit-detail.html -->
     </main>
     <footer class="admin-app-footer">Sonora Admin <span>Quản trị nội dung &amp; vận hành</span></footer>
 </div>
 <div class="toast" id="admin-toast" role="status" hidden></div>
 <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-<script type="module" src="/assets/features/admin/app/admin-app.js"></script>
+<script type="module" src="/src/features/admin/app/admin-app.js"></script>
 </body>
 </html>

@@ -1,9 +1,6 @@
-<!DOCTYPE html>
-<html lang="vi" xmlns:th="http://www.thymeleaf.org"><body>
-<section th:fragment="view" class="view" data-view="playlist" aria-labelledby="playlist-page-title">
+<section class="view" data-view="playlist" aria-labelledby="playlist-page-title">
 <a class="text-link playlist-back" href="#library" data-view-link="library"><i data-lucide="arrow-left" aria-hidden="true"></i>Về thư viện</a>
 <div class="playlist-header"><img id="playlist-cover" src="https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=500&q=85&auto=format&fit=crop" alt=""><div><p class="eyebrow">PLAYLIST</p><h1 id="playlist-page-title" tabindex="-1">Đêm nay nghe gì?</h1><p class="lede" id="playlist-description"></p><small id="playlist-meta"></small></div></div>
 <div class="playlist-actions"><button class="button button-primary" type="button" data-action="play-playlist"><i data-lucide="play" aria-hidden="true"></i>Phát playlist</button><button class="button button-outline" type="button" data-action="save-playlist" aria-pressed="false"><i data-lucide="bookmark" aria-hidden="true"></i><span>Lưu vào thư viện</span></button></div>
 <div class="song-list playlist-song-list" id="playlist-tracks"></div><div class="empty-state" id="playlist-empty" hidden><i data-lucide="list-music" aria-hidden="true"></i><h2>Một playlist, nhiều điều đang chờ</h2><p>Tìm bài bạn thích, rồi dùng nút thêm để đưa vào playlist này.</p><a class="button button-primary" href="#search" data-view-link="search">Tìm bài hát</a></div>
 </section>
-</body></html>

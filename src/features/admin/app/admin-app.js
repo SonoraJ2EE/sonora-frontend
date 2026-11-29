@@ -3,6 +3,8 @@ import {createAdminRepository} from '../api/admin-repository.js';
 import {createStudioRepository} from '../../artist/api/studio-repository.js';
 import {createEngagementRepository} from '../../engagement/api/engagement-repository.js';
 import {createAdminFeature} from '../admin.js';
+import {getRuntimeConfig} from '../../../app/config.js';
+import {createScopedDemoWorkspace} from '../../../shared/lib/demo-session.js';
 
 const $ = selector => document.querySelector(selector);
 const views = [...document.querySelectorAll('[data-view]')];
@@ -33,13 +35,20 @@ const showLogin = (message = '') => {
     $('#admin-password').value = '';
 };
 const config = {
-    mode: 'api', apiBase: '/api',
+    ...getRuntimeConfig(),
     csrfToken: () => $('meta[name="_csrf"]')?.content,
     csrfHeader: () => $('meta[name="_csrf_header"]')?.content || 'X-CSRF-TOKEN',
     onUnauthorized: () => showLogin('Phiên làm việc đã hết hạn. Đăng nhập lại để tiếp tục.')
 };
-const account = createAccountRepository(config);
-const repository = createAdminRepository(config);
+let storage;
+try { storage = window.localStorage; } catch { /* Login reports unavailable demo storage. */ }
+const dependencies = {storage, workspace: createScopedDemoWorkspace(storage, 'admin')};
+const account = createAccountRepository(config, dependencies);
+const repository = createAdminRepository(config, dependencies);
+if (config.mode === 'demo') {
+    $('#admin-demo-help').hidden = false;
+    $('#admin-email').value = 'admin@example.test';
+}
 const navigate = destination => {
     const safe = routes.has(destination.split('/')[0]) ? destination : 'admin/overview';
     if (location.hash === `#${safe}`) renderRoute();
@@ -47,8 +56,8 @@ const navigate = destination => {
 };
 admin = createAdminFeature({
     repository,
-    studioRepository: createStudioRepository(config),
-    engagementRepository: createEngagementRepository(config),
+    studioRepository: createStudioRepository(config, dependencies),
+    engagementRepository: createEngagementRepository(config, dependencies),
     getUser: () => user,
     requireUser: () => { if (user) return true; showLogin(); return false; },
     navigate, showToast,

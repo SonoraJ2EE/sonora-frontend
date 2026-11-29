@@ -1,8 +1,5 @@
-<!DOCTYPE html>
-<html lang="vi" xmlns:th="http://www.thymeleaf.org"><body>
-<section th:fragment="view" class="view" data-view="search" aria-labelledby="search-title">
+<section class="view" data-view="search" aria-labelledby="search-title">
 <div class="page-heading"><p class="eyebrow">TÌM KIẾM</p><h1 id="search-title" tabindex="-1">Tìm giai điệu của bạn.</h1><div class="search-large"><i data-lucide="search" aria-hidden="true"></i><label class="sr-only" for="search-input">Tìm bài hát hoặc nghệ sĩ</label><input id="search-input" type="search" placeholder="Tên bài hát hoặc nghệ sĩ…" autocomplete="off"><button class="icon-button" type="button" data-action="clear-search" aria-label="Xóa tìm kiếm" hidden><i data-lucide="x" aria-hidden="true"></i></button></div><p class="section-caption">Tìm có dấu hoặc không dấu đều được.</p></div>
 <div class="section-heading"><h2 id="search-results-title">Tất cả bài hát</h2><span class="result-count" role="status" aria-live="polite"></span></div><div class="song-list" id="search-results"></div>
 <div class="empty-state" id="search-empty" hidden><i data-lucide="search-x" aria-hidden="true"></i><h2>Chưa tìm thấy bài phù hợp</h2><p>Thử tên bài hát ngắn hơn hoặc tìm theo tên nghệ sĩ.</p><button class="button button-outline" type="button" data-action="clear-search">Xem tất cả bài hát</button></div>
 </section>
-</body></html>

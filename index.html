@@ -1,16 +1,14 @@
 <!DOCTYPE html>
-<html lang="vi" xmlns:th="http://www.thymeleaf.org" th:fragment="layout(content)">
+<html lang="vi">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
-    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
     <meta name="description" content="Sonora — không gian nghe nhạc của bạn.">
     <title>Sonora | Nghe theo cách của bạn</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/shared/styles/globals.css">
+    <link rel="stylesheet" href="/src/shared/styles/globals.css">
 </head>
 <body class="listening-app">
 <a class="skip-link" href="#main-content">Bỏ qua đến nội dung</a>
@@ -41,7 +39,44 @@
             <a class="icon-button notification-bell" href="#notifications" data-view-link="notifications" data-notification-link aria-label="Thông báo"><i data-lucide="bell" aria-hidden="true"></i><span data-notification-count class="notification-count" hidden>0</span></a>
             <button class="avatar-button" type="button" data-action="account" aria-label="Tài khoản Minh Anh"><img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=96&q=80&auto=format&fit=crop" alt=""></button>
         </header>
-        <div class="page-container"><div id="app-status" class="empty-state" role="status"><h2>Đang mở không gian âm nhạc…</h2><p>Chờ một chút nhé.</p></div><div th:replace="${content}"></div></div>
+        <div class="page-container"><div id="app-status" class="empty-state" role="status"><h2>Đang mở không gian âm nhạc…</h2><p>Chờ một chút nhé.</p></div><!-- include: src/features/home/pages/home.html -->
+<!-- include: src/features/music/pages/search.html -->
+<!-- include: src/features/home/pages/discover.html -->
+<!-- include: src/features/library/pages/library.html -->
+<!-- include: src/features/library/pages/playlist.html -->
+<!-- include: src/features/library/pages/favorites.html -->
+<!-- include: src/features/music/pages/upload.html -->
+<!-- include: src/features/music/pages/song.html -->
+<!-- include: src/features/artist/pages/artist.html -->
+<!-- include: src/features/music/pages/album.html -->
+<!-- include: src/features/music/pages/not-found.html -->
+<!-- include: src/features/subscription/pages/premium.html -->
+<!-- include: src/features/payment/pages/checkout.html -->
+<!-- include: src/features/payment/pages/result.html -->
+<!-- include: src/features/subscription/pages/subscription.html -->
+<!-- include: src/features/account/pages/login.html -->
+<!-- include: src/features/account/pages/register.html -->
+<!-- include: src/features/account/pages/forgot-password.html -->
+<!-- include: src/features/account/pages/reset-password.html -->
+<!-- include: src/features/account/pages/verify-email.html -->
+<!-- include: src/features/account/pages/profile.html -->
+<!-- include: src/features/account/pages/settings.html -->
+<!-- include: src/features/artist/pages/artist-application.html -->
+<!-- include: src/features/artist/pages/artist-studio.html -->
+<!-- include: src/features/music/pages/history.html -->
+<!-- include: src/features/library/pages/shared-playlist.html -->
+<!-- include: src/features/engagement/pages/notifications.html -->
+<!-- include: src/features/engagement/pages/community.html -->
+<!-- include: src/features/engagement/pages/following.html -->
+<!-- include: src/features/engagement/pages/user.html -->
+<!-- include: src/features/engagement/pages/reports.html -->
+<!-- include: src/features/engagement/pages/appeals.html -->
+<!-- include: src/features/engagement/pages/onboarding.html -->
+<!-- include: src/features/artist/pages/artist-albums.html -->
+<!-- include: src/features/artist/pages/album-editor.html -->
+<!-- include: src/features/artist/pages/release.html -->
+<!-- include: src/features/account/pages/account-security.html -->
+<!-- include: src/features/account/pages/confirm-email.html --></div>
     </main>
 </div>
 <section class="player-bar" id="player-bar" aria-label="Trình phát nhạc">
@@ -64,6 +99,6 @@
 <dialog class="modal" id="playlist-quota-modal" aria-labelledby="playlist-quota-title"><button class="icon-button modal-close" type="button" data-action="close-modal" aria-label="Đóng"><i data-lucide="x" aria-hidden="true"></i></button><p class="eyebrow">THÊM KHÔNG GIAN CHO GU NHẠC</p><h2 id="playlist-quota-title">Bạn đã dùng hết số playlist của gói.</h2><p class="modal-description">Nâng cấp Premium để tạo playlist không giới hạn. Những playlist hiện tại vẫn được giữ nguyên.</p><div class="modal-actions"><button class="button button-outline" type="button" data-action="close-modal">Để sau</button><a class="button button-primary" href="#premium" data-view-link="premium">Khám phá Premium</a></div></dialog>
 <audio id="sonora-audio" preload="none"></audio>
 <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-<script type="module" src="/assets/app/main.js"></script>
+<script type="module" src="/src/app/main.js"></script>
 </body>
 </html>

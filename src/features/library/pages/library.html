@@ -1,9 +1,6 @@
-<!DOCTYPE html>
-<html lang="vi" xmlns:th="http://www.thymeleaf.org"><body>
-<section th:fragment="view" class="view" data-view="library" aria-labelledby="library-title">
+<section class="view" data-view="library" aria-labelledby="library-title">
 <div class="page-heading page-heading-inline"><div><p class="eyebrow">BỘ SƯU TẬP CỦA BẠN</p><h1 id="library-title" tabindex="-1">Những gì bạn muốn nghe lại.</h1><p class="lede">Playlist và bài hát yêu thích, luôn ở đây.</p></div><button class="button button-primary" type="button" data-action="open-modal"><i data-lucide="plus" aria-hidden="true"></i>Tạo playlist</button></div>
 <div class="filter-tabs" role="group" aria-label="Lọc thư viện"><button class="filter-tab is-active" type="button" data-library-filter="all" aria-pressed="true">Tất cả</button><button class="filter-tab" type="button" data-library-filter="playlist" aria-pressed="false">Playlist</button><button class="filter-tab" type="button" data-library-filter="album" aria-pressed="false">Album</button><button class="filter-tab" type="button" data-library-filter="artist" aria-pressed="false">Nghệ sĩ</button></div>
 <p class="sr-only" id="library-status" role="status" aria-live="polite"></p><div class="library-grid" id="library-items"></div>
 <div class="empty-state" id="library-empty" hidden><i data-lucide="library" aria-hidden="true"></i><h2 id="library-empty-title">Bộ sưu tập đang chờ bạn</h2><p id="library-empty-description">Khám phá một bài hát để bắt đầu.</p><a class="button button-outline" href="#discover" data-view-link="discover">Khám phá âm nhạc</a></div>
 </section>
-</body></html>

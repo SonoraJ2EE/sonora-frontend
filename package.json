@@ -1,0 +1,16 @@
+{
+  "name": "sonora-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "check": "node tools/check.mjs",
+    "test": "node tools/check.mjs",
+    "fixture": "node tools/workflow_fixture.mjs"
+  },
+  "devDependencies": { "vite": "8.4.0" }
+}

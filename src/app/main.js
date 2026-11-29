@@ -1,5 +1,5 @@
 import { createPremiumFeature } from '../features/subscription/premium.js';
-import { appConfig } from './config.js';
+import { getRuntimeConfig } from './config.js';
 import { createSonoraRepository } from '../shared/api/sonora-repository.js';
 import { createPlayQueue } from '../features/music/player/queue.js';
 import { createAccountRepository, defaultSettings } from '../features/account/api/account-repository.js';
@@ -80,7 +80,7 @@ import { createSecurityFeature } from '../features/account/security.js';
     let storage;
     try { storage = window.localStorage; } catch { /* Browsing remains available without storage. */ }
     let invalidateSession = () => {};
-    const runtimeConfig = { ...appConfig, ...window.SONORA_CONFIG,
+    const runtimeConfig = { ...getRuntimeConfig(),
         onUnauthorized: () => invalidateSession(),
         csrfToken: () => $('meta[name="_csrf"]')?.content,
         csrfHeader: () => $('meta[name="_csrf_header"]')?.content || 'X-CSRF-TOKEN'
@@ -471,7 +471,7 @@ import { createSecurityFeature } from '../features/account/security.js';
         const [name = 'home', id] = parts;
         if (name === 'admin' || name.startsWith('admin-') || name === 'moderation-cases') {
             const destination = name === 'moderation-cases' ? `admin/${id === 'appeals' ? 'appeals' : 'reports'}` : parts.map(encodeURIComponent).join('/');
-            location.assign(`/admin#${destination}`);
+            location.assign(`/admin/#${destination}`);
             return;
         }
         if (['library', 'liked', 'history', 'subscription', 'checkout', 'payment-result'].includes(name) && !account.requireUser(`${name}${id ? `/${id}` : ''}`)) return;

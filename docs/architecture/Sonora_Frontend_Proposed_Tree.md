@@ -1,6 +1,6 @@
 # SONORA FRONTEND — RUBRIC-ALIGNED FEATURE TREE
 
-> **ĐỀ XUẤT** cho repository FE riêng, không phải source đã tạo.
+> **ĐỀ XUẤT THAM KHẢO, CHƯA TRIỂN KHAI.** Kiến trúc đang chạy là Vite + JavaScript modules + HTML partials; xem [runtime.md](runtime.md). Cây React/TypeScript dưới đây không phải cấu trúc repo hiện tại.
 > Stack: React + TypeScript + Vite + React Router + TanStack Query. Zustand chỉ dùng khi audio player cần global state.
 > FE giao tiếp Spring Boot qua HTTP/JSON; không có Java/Thymeleaf trong dự án FE.
 > Scope: Web nghe nhạc Sonora, Google OAuth2 Login, 3 roles, VNPay Premium, lịch sử thanh toán, >=10 screens, admin.
