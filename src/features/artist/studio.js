@@ -14,6 +14,38 @@ export function createStudioFeature({repository,getUser,requireUser,navigate,sho
     const note=()=>repository.mode==='demo'?'<p class="premium-demo-notice">Bản xem trước · Hồ sơ và trạng thái lưu trên trình duyệt. Tệp nhạc/ảnh chỉ xem trước trong phiên, không tải lên máy chủ.</p>':'';
     const failure=(error)=>draw(`<div class="empty-state" role="alert"><h2>Chưa lấy được thông tin</h2><p>${e(error.message)}</p><button class="button button-primary" data-studio-action="retry">Thử lại</button></div>`);
     const clearPreviews=()=>{document.querySelectorAll('[data-studio-content] audio').forEach(audio=>audio.pause());previews.forEach(url=>URL.revokeObjectURL(url));previews=[];};
+    async function renderSpringStudio(user, songs, token) {
+        const target = root();
+        target.querySelectorAll('a[href^="#appeals"], a[href^="#artist-upload/"]').forEach(link => link.remove());
+        if (user.role !== 'ARTIST') target.querySelector('a[href="#artist-albums"]')?.remove();
+        target.querySelectorAll('.studio-song').forEach((row, index) => {
+            const song = songs[index];
+            row.insertAdjacentHTML('beforeend', `<div class="detail-actions"><a class="button button-outline" href="#artist-upload/${e(song.id)}" data-view-link="artist-upload/${e(song.id)}">Chỉnh sửa</a><button class="button button-outline" data-studio-action="delete-song" data-id="${e(song.id)}">Xóa bài hát</button></div>`);
+        });
+        const panels = document.createElement('div');
+        panels.className = 'section-block';
+        target.append(panels);
+        const loadStats = async () => {
+            const rights = await repository.entitlements();
+            const {totals, daily, top} = await repository.statistics(rights);
+            if (token !== generation) return;
+            const tracks = items => `<ul>${items.map(item => `<li>${e(item.title)} · ${e(item.plays)} lượt</li>`).join('')}</ul>`;
+            panels.insertAdjacentHTML('beforeend', `<section class="surface-panel section-block"><h2>Thống kê lượt nghe</h2><p>Tổng lượt nghe: <strong>${e(totals.totalPlays)}</strong></p>${tracks(totals.tracks)}${rights.canViewDailyStats && daily.length ? `<h3>Theo ngày</h3><ul>${daily.map(item => `<li>${e(item.date)} · ${e(item.plays)} lượt</li>`).join('')}</ul>` : ''}${rights.canViewTopTracks && top.length ? `<h3>Bài nghe nhiều nhất</h3>${tracks(top)}` : ''}<p class="section-caption">Còn ${Math.floor(rights.remainingUploadSeconds / 60)} phút tải lên.</p></section>`);
+        };
+        const loadArtist = async () => {
+            if (user.role !== 'ARTIST') return;
+            const [profile, pinned] = await Promise.all([repository.getArtistProfile(), repository.getPinnedSong(user.id)]);
+            if (token !== generation) return;
+            const songsToPin = songs.filter(song => song.status === 'ACTIVE' && song.visibility === 'PUBLIC');
+            panels.insertAdjacentHTML('afterbegin', `<div class="settings-grid"><form id="studio-artist-profile" class="flow-form surface-panel">${errorRegion}<h2>Hồ sơ nghệ sĩ</h2>${input('stageName','Nghệ danh',profile.stageName,'required maxlength="100"')}<label>Tiểu sử<textarea name="bio" maxlength="5000" rows="4">${e(profile.bio)}</textarea></label><button class="button button-primary" type="submit">Lưu hồ sơ</button></form><form id="studio-artist-avatar" class="flow-form surface-panel">${errorRegion}<h2>Ảnh đại diện nghệ sĩ</h2>${safeUrl(profile.avatarUrl) ? `<img class="profile-avatar-preview" src="${e(profile.avatarUrl)}" alt="Ảnh đại diện nghệ sĩ">` : ''}<label>Chọn ảnh<input name="avatar" type="file" required accept="image/jpeg,image/png,image/webp"></label><button class="button button-primary" type="submit">Đổi ảnh</button>${profile.avatarUrl ? '<button class="button button-outline" type="button" data-studio-action="remove-artist-avatar">Gỡ ảnh</button>' : ''}</form><form id="studio-artist-pin" class="flow-form surface-panel">${errorRegion}<h2>Bài hát ghim</h2><label>Bài hát<select name="songId"><option value="">Không ghim</option>${songsToPin.map(song => `<option value="${e(song.id)}" ${String(pinned?.id) === song.id ? 'selected' : ''}>${e(song.title)}</option>`).join('')}</select></label><button class="button button-primary" type="submit">Lưu bài ghim</button></form></div>`);
+            panels.querySelector('#studio-artist-profile').dataset.avatarUrl = profile.avatarUrl || '';
+        };
+        const results = await Promise.allSettled([loadStats(), loadArtist()]);
+        if (token !== generation) return;
+        results.filter(result => result.status === 'rejected').forEach(result => {
+            panels.insertAdjacentHTML('beforeend', `<p role="alert">${e(result.reason.message)}</p>`);
+        });
+    }
     const showApplication=(application)=>{
         if(application && !['REJECTED','CHANGES_REQUESTED'].includes(application.status)) {draw(`${note()}<section class="surface-panel"><h2>${e(application.artistName)}</h2>${status(application.status)}<p>${application.status==='PENDING'?'Hồ sơ đã được tiếp nhận. Bạn có thể quay lại kiểm tra kết quả.':'Hồ sơ đã được chấp thuận. Đăng xuất rồi đăng nhập lại để cập nhật quyền từ máy chủ.'}</p><p>${e(application.bio)}</p><button class="button button-outline" data-studio-action="retry">Kiểm tra lại</button></section>`);return;}
         draw(`${note()}${application?`<p class="review-note" role="status">Hồ sơ trước chưa được duyệt: ${e(application.moderationNote || 'Chưa có lý do chi tiết.')}. Bạn có thể bổ sung và gửi lại.</p>`:''}<form id="artist-application-form" class="surface-panel flow-form">${errorRegion}${input('artistName','Nghệ danh',application?.artistName || '', 'required maxlength="120"')}<label for="application-bio">Giới thiệu và định hướng âm nhạc<textarea id="application-bio" name="bio" required maxlength="2000" rows="5">${e(application?.bio || '')}</textarea></label>${input('portfolioUrl','Liên kết tác phẩm / hồ sơ',application?.portfolioUrl || '','type="url" maxlength="2000" placeholder="https://…"')}<label class="check-label"><input type="checkbox" name="rightsConfirmed" required> Tôi xác nhận có quyền sử dụng những tác phẩm trong hồ sơ.</label><button class="button button-primary" type="submit">Gửi hồ sơ xét duyệt</button></form>`);
@@ -35,16 +67,81 @@ export function createStudioFeature({repository,getUser,requireUser,navigate,sho
         if(!requireUser(`${route}${id?`/${id}`:''}`))return;
         const user=getUser();
         if(route==='admin' && user.role!=='ADMIN') {draw('<div class="empty-state"><h2>Khu vực dành cho quản trị viên</h2><p>Tài khoản hiện tại chưa có quyền truy cập.</p><a class="button button-outline" href="#settings" data-view-link="settings">Về cài đặt tài khoản</a></div>');return;}
-        if(['artist-studio','artist-upload'].includes(route) && !['ARTIST','ADMIN'].includes(user.role)) {draw('<div class="empty-state"><h2>Bạn muốn trở thành nghệ sĩ?</h2><p>Gửi hồ sơ trước khi đăng tác phẩm lên Sonora.</p><a class="button button-primary" href="#artist-application" data-view-link="artist-application">Đăng ký nghệ sĩ</a></div>');return;}
+        if(!repository.spring && ['artist-studio','artist-upload'].includes(route) && !['ARTIST','ADMIN'].includes(user.role)) {draw('<div class="empty-state"><h2>Bạn muốn trở thành nghệ sĩ?</h2><p>Gửi hồ sơ trước khi đăng tác phẩm lên Sonora.</p><a class="button button-primary" href="#artist-application" data-view-link="artist-application">Đăng ký nghệ sĩ</a></div>');return;}
         if(route==='artist-application' && ['ARTIST','ADMIN'].includes(user.role)) {draw('<div class="empty-state"><h2>Bạn đã có quyền đăng nhạc</h2><a class="button button-primary" href="#artist-studio" data-view-link="artist-studio">Mở không gian nghệ sĩ</a></div>');return;}
         draw('<p role="status">Đang tải thông tin…</p>');
         try {
             if(route==='artist-application') {const value=await repository.getApplication();if(token===generation){requestId=crypto.randomUUID();showApplication(value);}}
-            if(route==='artist-studio') {const value=await repository.getSubmissions();if(token===generation)showStudio(value);}
-            if(route==='artist-upload') {const value=id?await repository.getSubmission(id):null;if(token!==generation)return;if(value && value.status!=='REJECTED')throw new Error('Chỉ chỉnh sửa và gửi lại bài bị từ chối.');showUpload(value);}
+            if(route==='artist-studio') {
+                const [value, genres] = await Promise.all([repository.getSubmissions(), repository.genres()]);
+                if (token !== generation) return;
+                showStudio(repository.spring ? value.map(song => ({...song, genre: genres.find(item => String(item.id) === song.genre)?.name || ''})) : value);
+                if (repository.spring) await renderSpringStudio(user, value, token);
+            }
+            if(route==='artist-upload') {
+                const [value, genres] = await Promise.all([id ? repository.getSubmission(id) : null, repository.genres()]);
+                if(token!==generation)return;
+                if (value && !repository.spring && value.status!=='REJECTED') throw new Error('Chỉ chỉnh sửa và gửi lại bài bị từ chối.');
+                showUpload(value);
+                if (repository.spring) {
+                    const form = root().querySelector('form');
+                    form.querySelector('[name=album]').closest('label').remove();
+                    form.querySelector('[name=lyrics]').closest('label').remove();
+                    form.elements.genre.replaceChildren(new Option('Chọn thể loại', ''), ...genres.map(item => new Option(item.name, item.id)));
+                    form.elements.genre.value = value?.genre || '';
+                    form.elements.genre.closest('label').insertAdjacentHTML('afterend', '<label for="studio-visibility">Quyền nghe<select id="studio-visibility" name="visibility"><option value="PUBLIC">Công khai</option><option value="PRIVATE">Riêng tư</option></select></label>');
+                    form.elements.visibility.value = value?.visibility || 'PUBLIC';
+                    form.querySelector('button[type=submit]').textContent = value ? 'Lưu bài hát' : 'Gửi bài hát';
+                    if (value?.coverUrl) form.querySelector('[data-file-status=cover]').closest('label').insertAdjacentHTML('afterend',
+                        '<button class="button button-outline" type="button" data-studio-action="remove-song-cover">Gỡ ảnh bìa hiện tại</button>');
+                }
+            }
             if(route==='admin') {const section=['songs','users','applications'].includes(id)?id:'songs';if(oldRoute!=='admin' || adminSection!==section){page=0;filter={q:'',status:''};}adminSection=section;const value=await ({songs:()=>repository.adminSongs({...filter,page}),users:()=>repository.adminUsers({...filter,page}),applications:()=>repository.adminApplications({...filter,page})}[section])();if(token===generation)showAdmin(value);}
         }catch(error){if(token===generation)failure(error);}
     }
+    document.addEventListener('click', async event => {
+        const button = event.target.closest('[data-studio-action=delete-song], [data-studio-action=remove-artist-avatar], [data-studio-action=remove-song-cover]');
+        if (!button || busy) return;
+        const action = button.dataset.studioAction;
+        const prompts = {'delete-song': 'Xóa bài hát này?', 'remove-artist-avatar': 'Gỡ ảnh đại diện nghệ sĩ?', 'remove-song-cover': 'Gỡ ảnh bìa bài hát?'};
+        if (!window.confirm(prompts[action])) return;
+        button.disabled = true;
+        busy = true;
+        try {
+            if (action === 'remove-song-cover') {
+                const saved = await repository.removeCover(draft.id);
+                if (button.isConnected) {
+                    draft = saved;
+                    button.remove();
+                    showToast('Đã gỡ ảnh bìa.');
+                }
+                return;
+            }
+            if (action === 'delete-song') await repository.removeSong(button.dataset.id);
+            else await repository.setArtistAvatar(null);
+            if (route === 'artist-studio') await enter(route);
+        } catch (error) { showToast(error.message); }
+        finally { busy = false; button.disabled = false; }
+    });
+    document.addEventListener('submit', async event => {
+        const form = event.target;
+        if (!['studio-artist-profile','studio-artist-avatar','studio-artist-pin'].includes(form.id)) return;
+        event.preventDefault();
+        if (busy || !form.reportValidity()) return;
+        const data = Object.fromEntries(new FormData(form));
+        const button = form.querySelector('button[type=submit]');
+        busy = true;
+        button.disabled = true;
+        clearFormErrors(form);
+        try {
+            if (form.id === 'studio-artist-profile') await repository.saveArtistProfile({...data, avatarUrl: form.dataset.avatarUrl});
+            if (form.id === 'studio-artist-avatar') await repository.setArtistAvatar(data.avatar);
+            if (form.id === 'studio-artist-pin') await repository.setPinnedSong(data.songId);
+            showToast('Đã lưu thay đổi.');
+            if (route === 'artist-studio') await enter(route);
+        } catch (error) { formError(form, error); }
+        finally { busy = false; button.disabled = false; }
+    });
     document.addEventListener('input',(event)=>{if(event.target.closest('#studio-upload-form, #artist-application-form'))dirty=true;});
     document.addEventListener('change',(event)=>{
         if(!['studio-audio','studio-cover'].includes(event.target.id))return;dirty=true;

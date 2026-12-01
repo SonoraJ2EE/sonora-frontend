@@ -5,6 +5,58 @@ import { createSonoraRepository, normalizeCatalog, normalizeLibrary, safeMediaUr
 import { createHttpClient } from '../../shared/api/http-client.js';
 const memoryStorage = () => { const data = new Map(); return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) }; };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+test('Spring song DTOs support singles and same-origin playback', async () => {
+    const routes = {
+        '/api/songs': [{id: 3, uploaderId: 1, title: 'Single', audioUrl: '/api/songs/3/stream', durationSeconds: 42}],
+        '/api/artists/1': {stageName: 'Artist'},
+        '/api/artists/1/releases?page=0&size=50': [],
+        '/api/favorites': [{songId: 3}],
+        '/api/playlists': [{id: 4, name: 'Playlist'}],
+        '/api/playlists/4/songs': [{songId: 3}]
+    };
+    const repository = createSonoraRepository({mode: 'api', apiContract: 'spring'}, {
+        fetcher: async url => {
+            assert.ok(Object.hasOwn(routes, url), url);
+            return json(routes[url]);
+        }
+    });
+    const catalog = await repository.getCatalog();
+    assert.equal(catalog.tracks[0].artist, 'Artist');
+    assert.equal(catalog.tracks[0].albumId, '');
+    assert.equal(await repository.getStreamUrl('3'), '/api/songs/3/stream');
+    const library = await repository.getLibrary();
+    assert.deepEqual(library.likes, ['3']);
+    assert.deepEqual(library.playlists[0].tracks, ['3']);
+});
+test('Spring playlist retries reuse a playlist created before an add-song failure', async () => {
+    let creates = 0;
+    let additions = 0;
+    const repository = createSonoraRepository({mode: 'api', apiContract: 'spring'}, {
+        fetcher: async (url, {method, body}) => {
+            if (url === '/api/songs') return json([{id: 3, uploaderId: 1, title: 'Single'}]);
+            if (url === '/api/artists/1') return json({stageName: 'Artist'});
+            if (url.startsWith('/api/artists/1/releases?')) return json([]);
+            if (url === '/api/playlists' && method === 'POST') {
+                creates++;
+                assert.deepEqual(JSON.parse(body), {name: 'New playlist'});
+                return json({id: 4, name: 'New playlist'}, 201);
+            }
+            if (url === '/api/playlists/4/songs') return json([]);
+            assert.equal(url, '/api/playlists/4/songs/3');
+            assert.equal(method, 'POST');
+            additions++;
+            return additions === 1 ? json({}, 503) : json({songId: 3}, 201);
+        }
+    });
+    await repository.getCatalog();
+    const draft = {title: 'New playlist', tracks: ['3'], requestId: 'valid-id'};
+    const library = {playlists: []};
+    await assert.rejects(repository.createPlaylist(draft, library), /Đã tạo playlist/);
+    const result = await repository.createPlaylist(draft, library);
+    assert.equal(creates, 1);
+    assert.equal(result.playlistId, '4');
+    assert.deepEqual(result.library.playlists[0].tracks, ['3']);
+});
 test('catalog validates relationships, rejects duplicate IDs and isolates fixtures', () => {
     const catalog = normalizeCatalog(demoCatalog);
     assert.equal(catalog.tracks[0].artist, 'Ngọt');

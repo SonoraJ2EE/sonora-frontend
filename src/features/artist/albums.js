@@ -34,12 +34,29 @@ export function createAlbumFeature({repository,studioRepository,getUser,requireU
                 const albums=await repository.list();if(token!==generation)return;
                 draw(`${note()}<div class="section-heading"><h2>${albums.length} album</h2><div class="detail-actions"><button class="button button-outline" data-album-action="refresh">Làm mới</button><a class="button button-primary" href="#album-editor" data-view-link="album-editor">${icon('plus')}Tạo album</a></div></div><div class="release-grid">${albums.map(item=>`<article class="surface-panel release-card"><img src="${e(item.coverUrl||'/images/placeholder.svg')}" alt="Ảnh bìa ${e(item.title)}"><p class="eyebrow">${stateLabel(item.status)}</p><h2>${e(item.title)}</h2><p>${item.tracks.length} bài hát</p><div class="detail-actions">${item.status==='DRAFT'?`<a class="button button-outline" href="#album-editor/${e(item.id)}" data-view-link="album-editor/${e(item.id)}">Chỉnh sửa</a><button class="button button-primary" data-album-action="publish" data-id="${e(item.id)}">Phát hành</button><button class="button button-outline" data-album-action="delete" data-id="${e(item.id)}">Xóa bản nháp</button>`:`<a class="button button-primary" href="#release/${e(item.id)}" data-view-link="release/${e(item.id)}">Xem album công khai</a><button class="button button-outline" data-album-action="unpublish" data-id="${e(item.id)}">Thu hồi phát hành</button>`}</div></article>`).join('')}</div>${albums.length?'':'<div class="empty-state"><h2>Album đầu tiên đang chờ bạn</h2><p>Tạo bản nháp rồi chọn những bài đã đăng của bạn.</p></div>'}`);
             }
+            if (route === 'artist-albums' && repository.spring) {
+                root().querySelectorAll('[data-album-action=publish]').forEach(button => button.remove());
+                root().querySelectorAll('.release-card').forEach(card => {
+                    card.querySelector('.eyebrow').textContent = 'BẢN PHÁT HÀNH';
+                    card.querySelector('[data-album-action=delete]').textContent = 'Xóa bản phát hành';
+                });
+            }
             if(route==='album-editor'){
                 const values=await Promise.all([key?repository.get(key):Promise.resolve(null),studioRepository.getSubmissions()]);if(token!==generation)return;[album,songs]=values;
+                if (repository.spring) songs = songs.filter(song => song.visibility === 'PUBLIC');
                 if(album?.status==='PUBLISHED')throw new Error('Thu hồi bản phát hành trước khi chỉnh sửa album.');selected=album?.tracks.map(track=>track.id)||[];requestId=crypto.randomUUID();editor();
+                if (repository.spring) {
+                    const form = root().querySelector('form');
+                    form.querySelector('.file-drop').remove();
+                    form.elements.title.maxLength = 100;
+                    form.elements.title.closest('label').insertAdjacentHTML('afterend', '<label for="release-kind">Loại bản phát hành<select name="kind" id="release-kind"><option value="ALBUM">Album</option><option value="EP">EP</option></select></label>');
+                    form.elements.kind.value = album?.kind || 'ALBUM';
+                    form.querySelector('button[type=submit]').textContent = 'Lưu bản phát hành';
+                    form.querySelector('section .section-caption').textContent = 'Bài đã được duyệt và đặt công khai sẽ xuất hiện trên trang nghệ sĩ.';
+                }
             }
             if(route==='release'){
-                const value=await repository.publicRelease(key);if(token!==generation)return;
+                const value=await repository.publicRelease(key, catalog.albums.find(item => item.id === key)?.artistId);if(token!==generation)return;
                 draw(`<div class="public-release-heading"><img src="${e(value.coverUrl||'/images/placeholder.svg')}" alt="Ảnh bìa ${e(value.title)}"><div><p class="eyebrow">ALBUM ĐÃ PHÁT HÀNH</p><h2>${e(value.title)}</h2><a class="text-link" href="#user/${e(value.ownerId)}" data-view-link="user/${e(value.ownerId)}">${e(value.ownerName)}</a><p>${e(value.description)}</p><small>${formatDate(value.publishedAt)} · ${value.tracks.length} bài công khai</small><button class="button button-outline" data-extra-action="report" data-target-type="ALBUM" data-target-id="${e(value.id)}" data-target-title="${e(value.title)}">Báo cáo album</button></div></div><ol class="public-release-tracks">${value.tracks.map((track,index)=>`<li class="surface-panel"><span>${index+1}</span><div><h3>${e(track.title)}</h3><small>${e(track.genre)}</small></div>${catalog.tracks.some(item=>item.id===track.id)?`<button class="button button-primary" data-album-action="play-track" data-id="${e(track.id)}">${icon('play')}Phát bài</button>`:track.audioUrl?`<audio controls preload="none" src="${e(track.audioUrl)}" aria-label="Nghe ${e(track.title)}"></audio>`:'<p class="section-caption">Chưa có nguồn âm thanh để phát.</p>'}</li>`).join('')}</ol>${value.tracks.length?'':'<div class="empty-state">Album hiện chưa có bài công khai khả dụng.</div>'}`);
                 document.querySelector('#release-title').textContent=value.title;document.title=`${value.title} | Sonora`;
             }
@@ -56,8 +73,8 @@ export function createAlbumFeature({repository,studioRepository,getUser,requireU
         try {
             if(form.id==='release-editor-form'){
                 const data=Object.fromEntries(new FormData(form));form.querySelector('fieldset').disabled=true;document.querySelector('[data-album-save-status]').textContent='Đang lưu và chờ xác nhận…';
-                await repository.save({title:data.title,description:data.description,trackIds:selected,version:album?.version||0},{cover:data.cover?.size?data.cover:null,requestId,key:album?.id});
-                if(token===generation){dirty=false;showToast('Đã lưu bản nháp album.');navigate('artist-albums');}
+                await repository.save({title:data.title,description:data.description,kind:data.kind,trackIds:selected,version:album?.version||0},{cover:data.cover?.size?data.cover:null,requestId,key:album?.id});
+                if(token===generation){dirty=false;showToast(repository.spring ? 'Đã lưu bản phát hành.' : 'Đã lưu bản nháp album.');if (repository.spring) await onCatalogChanged();if(token===generation)navigate('artist-albums');}
             }
             if(form.id==='album-decision-form'){
                 if(decision.action==='delete')await repository.remove(decision.album.id,decision.album.version);else await repository.setPublished(decision.album.id,decision.action==='publish',decision.album.version);

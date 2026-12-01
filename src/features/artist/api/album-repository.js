@@ -11,17 +11,51 @@ export function normalizeRelease(value) {
 export function createAlbumRepository(config={}, {storage,fetcher,workspace=createDemoWorkspace(storage)}={}) {
     const mode=config.mode||'demo';if(!['demo','api'].includes(mode))throw new Error('Chế độ dữ liệu không hợp lệ.');
     const request=createHttpClient({...config,baseUrl:config.apiBase||'/api',fetcher});
+    const spring = mode === 'api' && config.apiContract === 'spring';
+    const pendingReleaseIds = new Map();
+    const mapSpringRelease = ({release, songs}, published = false) => ({
+        ...normalizeRelease({
+            ...release, ownerId: release.userId, description: release.description || '', version: 0,
+            status: published ? 'PUBLISHED' : 'DRAFT', publishedAt: published ? release.createdAt : null, tracks: songs
+        }),
+        kind: release.kind
+    });
+    const springList = async (path, published = false) => {
+        const entries = [];
+        for (let page = 0; ; page++) {
+            const rows = await request(`${path}?page=${page}&size=50`);
+            entries.push(...rows.map(row => mapSpringRelease(row, published)));
+            if (rows.length < 50) return entries;
+        }
+    };
     const materialize=(state,album,isPublic=false)=>normalizeRelease({...album,ownerName:state.users.find(user=>user.id===album.ownerId)?.fullName||'Nghệ sĩ Sonora',tracks:album.trackIds.map(key=>state.submissions.find(track=>track.id===key&&track.uploaderId===album.ownerId)).filter(track=>track&&(!isPublic||track.status==='ACTIVE'))});
     const owner=(state,key)=>{const user=actor(state,['ARTIST','ADMIN']);const album=extensions(state).albums.find(item=>item.id===key&&item.ownerId===user.id);if(!album)throw new ApiError('Không tìm thấy album của bạn.',404);return album;};
     const own=(value,key)=>{const result=checked(value,normalizeRelease,key);if(config.userId&&result.ownerId!==String(config.userId))throw new Error('Album không thuộc nghệ sĩ hiện tại.');return result;};
     return {
-        mode,
-        async list(){if(mode==='api'){const rows=await request('/artist/albums');if(!Array.isArray(rows))throw new Error('Danh sách album không hợp lệ.');return rows.map(row=>own(row));}const state=workspace.read();const user=actor(state,['ARTIST','ADMIN']);return extensions(state).albums.filter(album=>album.ownerId===user.id).map(album=>materialize(state,album));},
-        async get(key){key=id(key);if(mode==='api')return own(await request(`/artist/albums/${key}`),key);const state=workspace.read();return materialize(state,owner(state,key));},
-        async publicRelease(key){key=id(key);if(mode==='api'){const value=checked(await request(`/releases/${key}`),normalizeRelease,key);if(value.status!=='PUBLISHED'||value.tracks.some(track=>track.status!=='ACTIVE'))throw new Error('Album chưa có bản phát hành công khai hợp lệ.');return value;}const state=workspace.read();const album=extensions(state).albums.find(item=>item.id===key&&item.status==='PUBLISHED'&&state.users.some(user=>user.id===item.ownerId&&!user.locked));if(!album)throw new ApiError('Album chưa phát hành hoặc đã được thu hồi.',404);return materialize(state,album,true);},
+        mode, spring,
+        async list(){if(spring)return springList('/artists/me/releases');if(mode==='api'){const rows=await request('/artist/albums');if(!Array.isArray(rows))throw new Error('Danh sách album không hợp lệ.');return rows.map(row=>own(row));}const state=workspace.read();const user=actor(state,['ARTIST','ADMIN']);return extensions(state).albums.filter(album=>album.ownerId===user.id).map(album=>materialize(state,album));},
+        async get(key){key=id(key);if(spring){const result=(await springList('/artists/me/releases')).find(row=>row.id===key);if(!result)throw new ApiError('Không tìm thấy bản phát hành.',404);return result;}if(mode==='api')return own(await request(`/artist/albums/${key}`),key);const state=workspace.read();return materialize(state,owner(state,key));},
+        async publicRelease(key, artistId){key=id(key);if(spring){const result=artistId && (await springList(`/artists/${id(artistId)}/releases`, true)).find(row=>row.id===key);if(!result)throw new ApiError('Không tìm thấy bản phát hành.',404);return result;}if(mode==='api'){const value=checked(await request(`/releases/${key}`),normalizeRelease,key);if(value.status!=='PUBLISHED'||value.tracks.some(track=>track.status!=='ACTIVE'))throw new Error('Album chưa có bản phát hành công khai hợp lệ.');return value;}const state=workspace.read();const album=extensions(state).albums.find(item=>item.id===key&&item.status==='PUBLISHED'&&state.users.some(user=>user.id===item.ownerId&&!user.locked));if(!album)throw new ApiError('Album chưa phát hành hoặc đã được thu hồi.',404);return materialize(state,album,true);},
         async save(draft,{cover,requestId,key}={}) {
             id(requestId);if(key)key=id(key);const body={title:text(draft.title,120),description:text(draft.description,2000,false),trackIds:draft.trackIds,version:draft.version};
             if(!Array.isArray(body.trackIds)||body.trackIds.some(value=>!validId(value))||new Set(body.trackIds).size!==body.trackIds.length||body.trackIds.length>100||!Number.isInteger(body.version)||body.version<0)throw new Error('Chọn tối đa 100 bài hát, mỗi bài một lần.');
+            if (spring) {
+                if (cover) throw new Error('Máy chủ chưa hỗ trợ ảnh bìa riêng cho bản phát hành.');
+                const metadata = {title: text(draft.title, 100), description: body.description, kind: draft.kind === 'EP' ? 'EP' : 'ALBUM'};
+                const songIds = body.trackIds.map(Number);
+                if (songIds.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new Error('Danh sách bài hát không hợp lệ.');
+                const path = '/artists/me/releases';
+                const existing = key || pendingReleaseIds.get(requestId);
+                const release = await request(existing ? `${path}/${existing}` : path, {method: existing ? 'PUT' : 'POST', body: metadata});
+                if (!key) pendingReleaseIds.set(requestId, id(release.id));
+                try {
+                    const result = mapSpringRelease(await request(`${path}/${id(release.id)}/songs`, {method: 'PUT', body: {songIds}}));
+                    pendingReleaseIds.delete(requestId);
+                    return result;
+                } catch (error) {
+                    throw new Error(`Đã lưu thông tin bản phát hành. Chưa lưu được danh sách bài hát. ${error.message}`);
+                }
+            }
             const image=cover?await rasterData(cover):null;
             if(mode==='api'){
                 const data=new FormData();data.append('metadata',new Blob([JSON.stringify(body)],{type:'application/json'}));if(cover)data.append('cover',cover);
@@ -43,7 +77,7 @@ export function createAlbumRepository(config={}, {storage,fetcher,workspace=crea
             if(published&&(!album.trackIds.length||album.trackIds.some(trackId=>!state.submissions.some(track=>track.id===trackId&&track.uploaderId===album.ownerId&&track.status==='ACTIVE'))))throw new Error('Album cần ít nhất một bài đã được duyệt; bỏ các bài chưa được phát hành trước khi đăng album.');
             album.status=published?'PUBLISHED':'DRAFT';album.version++;if(published){album.publishedAt=now();const data=extensions(state);for(const follow of data.follows.filter(item=>item.to===album.ownerId))notify(state,follow.from,{key:`release-${album.id}-${album.version}`,title:'Album mới từ người bạn theo dõi',body:album.title,target:`release/${album.id}`,type:'ALBUM'});}workspace.write(state);return materialize(state,album);
         },
-        async remove(key,version) {key=id(key);if(mode==='api'){const result=await request(`/artist/albums/${key}`,{method:'DELETE',headers:{'If-Match':String(version)}});if(result!==null&&result?.deleted!==true)throw new Error('Máy chủ chưa xác nhận xóa album.');return;}
+        async remove(key,version) {key=id(key);if(spring){await request(`/artists/me/releases/${key}`, {method:'DELETE',allowEmpty:true});return;}if(mode==='api'){const result=await request(`/artist/albums/${key}`,{method:'DELETE',headers:{'If-Match':String(version)}});if(result!==null&&result?.deleted!==true)throw new Error('Máy chủ chưa xác nhận xóa album.');return;}
             const state=workspace.read();const album=owner(state,key);if(album.status!=='DRAFT'||album.version!==version)throw new ApiError('Chỉ xóa bản nháp đúng phiên bản. Thu hồi album trước khi xóa.',409);const data=extensions(state);data.albums=data.albums.filter(item=>item.id!==key);workspace.write(state);
         }
     };

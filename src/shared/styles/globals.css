@@ -245,9 +245,16 @@ input::placeholder { color: var(--muted); opacity: 1; }
     .listening-app .sidebar-note { display: none; }
     html { scroll-padding-bottom: 170px; }
 }
+@media (min-width: 601px) and (max-width: 760px) {
+    .listening-app .song-row {
+        grid-template-columns: 25px 44px minmax(0, 1fr) auto;
+        gap: 10px;
+    }
+    .listening-app .song-row .icon-button:last-child { display: inline-grid; }
+}
 @media (max-width: 600px) {
     .listening-app .topbar { height: 64px; padding: 0 12px; gap: 6px; }
-    .topbar-search { gap: 7px; padding-left: 10px; border-radius: 10px; }
+    .topbar-search { gap: 7px; min-width: 0; padding-left: 10px; border-radius: 10px; }
     .topbar-search input { font-size: 12px; }
     .topbar-search > svg { display: none; }
     .topbar-search .icon-button { min-width: 38px; padding: 8px; }
@@ -258,6 +265,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
     .listening-app .section-block { margin-top: 28px; }
     .section-caption { font-size: 12px; }
     .listening-app .section-heading { align-items: start; }
+    .listening-app .section-heading > :first-child { min-width: 0; overflow-wrap: anywhere; }
     .listening-app .text-link { gap: 3px; min-height: 32px; font-size: 12px; }
     .listening-app .album-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 14px; }
     [data-view=home] .album-grid-4 { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 44%; gap: 14px; padding: 3px 2px 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
@@ -291,6 +299,9 @@ input::placeholder { color: var(--muted); opacity: 1; }
     .listening-app .playlist-header { flex-direction: row; gap: 16px; align-items: center; }
     .listening-app .playlist-header > img { width: 96px; height: 96px; }
     .listening-app .playlist-header h1 { font-size: 24px; }
+    .listening-app .playlist-header > div { min-width: 0; overflow-wrap: anywhere; }
+    .search-large input { min-width: 0; }
+    .modal-actions { flex-wrap: wrap; }
     .playlist-header .lede { display: none; }
     .playlist-header small { margin-top: 8px; font-size: 12px; }
     .collection-card { display: grid; grid-template-columns: 96px 1fr; align-items: center; }
@@ -300,6 +311,11 @@ input::placeholder { color: var(--muted); opacity: 1; }
     .empty-state { padding: 36px 16px; }
     .empty-state p { font-size: 14px; }
     .toast { right: 12px; left: 12px; font-size: 13px; text-align: left; }
+}
+@media (max-width: 360px) {
+    .listening-app .page-container { width: calc(100% - 24px); }
+    .listening-app .playlist-header > img { width: 72px; height: 72px; }
+    .listening-app .section-heading { flex-wrap: wrap; }
 }
 @media (max-height: 500px) and (max-width: 1100px) {
     .listening-app .topbar { height: 60px; }
@@ -547,6 +563,35 @@ button[aria-pressed=true] { color: var(--cyan); border-color: var(--cyan); }
 .flow-form button[type=submit] { align-self: flex-start; }
 .flow-form [aria-invalid=true] { border-color: var(--coral, #f39a78); }
 .flow-footer { margin-top: 20px; color: var(--muted); }
+[data-view="login"] .page-heading,
+[data-account-content="login"] { width: min(100%, 480px); margin-inline: auto; }
+.listening-app .page-container:has([data-view="login"].is-visible) {
+    padding-block: 8px 20px;
+}
+[data-view="login"] .page-heading {
+    margin-block: clamp(8px, 3vh, 28px) clamp(16px, 3vh, 28px);
+}
+[data-account-content="login"] .flow-footer { margin-block: 14px 0; text-align: center; }
+#login-form { gap: 14px; padding-block: 20px; }
+#login-form > .text-link { align-self: flex-end; min-height: 32px; }
+#login-form > button[type=submit] { align-self: stretch; min-height: 46px; }
+.login-google { display: grid; gap: 14px; }
+.login-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.login-divider::before, .login-divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.button.login-google-button { min-height: 46px; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; }
+.button.login-google-button:hover { background: #edf3ff; color: #1f1f1f; }
+.login-google-button img { flex: none; }
+@media (max-height: 820px) {
+    .listening-app .main-content:has([data-view="login"].is-visible) .topbar { height: min(64px, 10vh); }
+    .listening-app .page-container:has([data-view="login"].is-visible) { padding-block: 4px 12px; }
+    [data-view="login"] .page-heading { margin-block: 8px 14px; }
+    [data-view="login"] .page-heading .lede { margin-top: 8px; }
+    [data-account-content="login"] .flow-footer { margin-top: 8px; }
+    #login-form { gap: 8px; padding-block: 14px; }
+    #login-form label { gap: 5px; }
+    #login-form > .text-link { min-height: 28px; }
+    .login-google { gap: 8px; }
+}
 .flow-success { max-width: 650px; }
 .flow-success > svg { width: 44px; height: 44px; color: var(--cyan); margin-bottom: 18px; }
 .flow-success p, .terms-summary p { color: var(--muted); line-height: 1.8; }

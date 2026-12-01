@@ -136,6 +136,7 @@ import { createSecurityFeature } from '../features/account/security.js';
         });
         $('#account-title').textContent = user ? `Chào ${user.fullName}.` : 'Giữ một khoảng riêng cho bạn.';
         const links = user ? [['profile','Hồ sơ','user-round'],['settings','Cài đặt','settings-2'],['subscription','Gói đang dùng và giao dịch','badge-check'],['premium','So sánh quyền lợi','sparkles'],['history','Lịch sử nghe','history'],[user.role === 'USER' ? 'artist-application' : 'artist-studio',user.role === 'USER' ? 'Đăng ký nghệ sĩ' : 'Không gian nghệ sĩ','mic-2']] : [['login','Đăng nhập','log-in'],['register','Tạo tài khoản','user-plus'],['premium','So sánh quyền lợi','sparkles']];
+        if (user?.role === 'USER' && runtimeConfig.apiContract === 'spring' && runtimeConfig.mode === 'api') links.push(['artist-studio','Bài hát của tôi','music-2']);
         if (user) {
             links.splice(1,0,[`user/${user.id}`,'Hồ sơ công khai','contact-round'],['notifications','Thông báo','bell'],['onboarding','Gu âm nhạc','sliders-horizontal'],['account-security','Email và thiết bị','shield'],['following','Người đang theo dõi','user-round-check'],['reports','Báo cáo của tôi','flag']);
             if (['ARTIST','ADMIN'].includes(user.role)) links.push(['artist-albums','Quản lý album','disc-3'],['appeals','Khiếu nại bài đăng','message-square']);
@@ -197,7 +198,7 @@ import { createSecurityFeature } from '../features/account/security.js';
         if (!libraryReady) { library = structuredClone(confirmedLibrary); showToast('Thư viện chưa tải xong. Tải lại dữ liệu trước khi thay đổi.'); return false; }
         saving = true;
         try {
-            library = await repository.saveLibrary(library);
+            library = await repository.saveLibrary(library, confirmedLibrary);
             confirmedLibrary = structuredClone(library);
             return true;
         } catch (error) {
@@ -380,8 +381,9 @@ import { createSecurityFeature } from '../features/account/security.js';
             const artist = artists.find((item) => item.id === track.artistId);
             $('#song-title').textContent = track.title;
             $('#song-cover').src = track.cover;
-            $('#song-byline').innerHTML = `${artistLink(track.artistId)} · <a href="#album/${escapeHtml(album.id)}" data-view-link="album/${escapeHtml(album.id)}">${escapeHtml(album.title)}</a>`;
-            $('#song-meta').textContent = `${time(track.duration)} · ${album.year || 'Bộ sưu tập Sonora'}`;
+            const albumLink = album ? ` · <a href="#album/${escapeHtml(album.id)}" data-view-link="album/${escapeHtml(album.id)}">${escapeHtml(album.title)}</a>` : '';
+            $('#song-byline').innerHTML = `${artistLink(track.artistId)}${albumLink}`;
+            $('#song-meta').textContent = album?.year ? `${time(track.duration)} · ${album.year}` : time(track.duration);
             $('#song-actions').innerHTML = `<button class="button button-primary detail-play" type="button" data-action="play" data-song-id="${escapeHtml(track.id)}" aria-label="Phát ${escapeHtml(track.title)}">${icon('play')}</button><button class="button button-outline" type="button" data-action="like" data-song-id="${escapeHtml(track.id)}" aria-label="Thích ${escapeHtml(track.title)}" aria-pressed="false">${icon('heart')}<span>Yêu thích</span></button><button class="button button-outline" type="button" data-action="add-to-playlist" data-song-id="${escapeHtml(track.id)}">${icon('list-plus')}<span>Thêm vào playlist</span></button><button class="button button-outline" type="button" data-action="enqueue" data-song-id="${escapeHtml(track.id)}">${icon('list-end')}<span>Thêm vào hàng đợi</span></button>`;
             $('#song-actions').insertAdjacentHTML('beforeend', `<button class="button button-outline" type="button" data-extra-action="report" data-target-type="SONG" data-target-id="${escapeHtml(track.id)}" data-target-title="${escapeHtml(track.title)}">${icon('flag')}Báo cáo</button>`);
             $('#song-lyrics').textContent = typeof track.lyrics === 'string' && track.lyrics.trim() ? track.lyrics : 'Lời bài hát chưa được cập nhật. Bạn vẫn có thể khám phá những bài khác của nghệ sĩ.';
@@ -447,7 +449,8 @@ import { createSecurityFeature } from '../features/account/security.js';
         $('#expanded-artist').textContent = track?.artist || 'Âm nhạc luôn ở đây';
         $('#expanded-status').textContent = $('#playback-status').textContent;
         if (track) $('#expanded-cover').src = track.cover;
-        $('#expanded-links').innerHTML = track ? `<a href="#song/${escapeHtml(track.id)}" data-view-link="song/${escapeHtml(track.id)}">Chi tiết bài hát</a><a href="#artist/${escapeHtml(track.artistId)}" data-view-link="artist/${escapeHtml(track.artistId)}">Nghệ sĩ</a><a href="#album/${escapeHtml(track.albumId)}" data-view-link="album/${escapeHtml(track.albumId)}">Album</a>` : '<a href="#search" data-view-link="search">Tìm bài hát</a>';
+        const albumLink = track?.albumId ? `<a href="#album/${escapeHtml(track.albumId)}" data-view-link="album/${escapeHtml(track.albumId)}">Album</a>` : '';
+        $('#expanded-links').innerHTML = track ? `<a href="#song/${escapeHtml(track.id)}" data-view-link="song/${escapeHtml(track.id)}">Chi tiết bài hát</a><a href="#artist/${escapeHtml(track.artistId)}" data-view-link="artist/${escapeHtml(track.artistId)}">Nghệ sĩ</a>${albumLink}` : '<a href="#search" data-view-link="search">Tìm bài hát</a>';
         const { entries, index, shuffle, repeat } = queue.snapshot();
         $$('[data-action="toggle-play"]').forEach((button) => { button.disabled = !entries.length; });
         $$('[data-action="previous"]').forEach((button) => { button.disabled = !entries.length || (index <= 0 && repeat !== 'all'); });
@@ -511,6 +514,16 @@ import { createSecurityFeature } from '../features/account/security.js';
         studio.enter(route, id || '');
         playlists.enter(route, id || '');
         additionalFeatures.forEach(feature => feature.enter(route, id || ''));
+        if (route === 'artist' && runtimeConfig.mode === 'api' && runtimeConfig.apiContract === 'spring') {
+            const grid = $('#artist-tracks');
+            grid?.parentElement?.querySelector('[data-pinned-song]')?.remove();
+            extensionStudioRepository.getPinnedSong(detailId).then(song => {
+                if (!song || route !== 'artist' || detailId !== id || !grid) return;
+                const track = findTrack(String(song.id));
+                if (!track) return;
+                grid.insertAdjacentHTML('beforebegin', `<p data-pinned-song><a class="text-link" href="#song/${escapeHtml(track.id)}" data-view-link="song/${escapeHtml(track.id)}">Bài ghim · ${escapeHtml(track.title)}</a></p>`);
+            }).catch(() => { /* The artist's public songs remain visible. */ });
+        }
         if (route === 'history') renderHistory();
     };
     const navigate = (destination) => {
@@ -749,16 +762,38 @@ import { createSecurityFeature } from '../features/account/security.js';
     audio.addEventListener('error', () => { $('#playback-progress').disabled = true; playbackError = 'Không tải được âm thanh'; audio.removeAttribute('src'); syncControls(); showToast('Không tải được âm thanh. Nhấn phát để thử lại.'); });
     window.addEventListener('hashchange', () => setView());
     window.addEventListener('storage', (event) => { if (event.key === 'sonora.library.v1') showToast('Thư viện đã thay đổi ở tab khác. Tải lại trang để cập nhật.'); });
-    const returnedOrder = new URLSearchParams(location.search).get('orderId');
-    if (returnedOrder && (!location.hash || location.hash === '#payment-result')) history.replaceState(null, '', `#payment-result/${encodeURIComponent(returnedOrder)}`);
+    const returnParams = new URLSearchParams(location.search);
+    const returnedOrder = returnParams.get('orderRef') || returnParams.get('orderId');
+    if (/^[a-zA-Z0-9_-]{1,100}$/.test(returnedOrder || '') && (!location.hash || location.hash === '#payment-result')) {
+        history.replaceState(null, '', `${location.pathname}#payment-result/${returnedOrder}`);
+    } else if (location.hash === '#account') {
+        history.replaceState(null, '', user ? `#${account.destination('profile')}` : '#login');
+    }
     updateProfile(user);
     renderGrids(); renderSearch(); refreshLibrary(); setView(false);
+    const recommendations = document.createElement('section');
+    recommendations.className = 'section-block';
+    recommendations.hidden = true;
+    $('[data-view="home"] .welcome-row')?.after(recommendations);
+    if (user && runtimeConfig.apiContract === 'spring' && runtimeConfig.mode === 'api') {
+        const viewer = user.id;
+        repository.recommendations().then(ids => {
+            if (user?.id !== viewer) return;
+            const suggested = ids.map(findTrack).filter(Boolean);
+            if (!suggested.length) return;
+            recommendations.innerHTML = `<div class="section-heading"><h2>Gợi ý cho bạn</h2></div><div class="song-list">${suggested.map(trackRow).join('')}</div>`;
+            recommendations.hidden = false;
+            icons();
+            syncControls();
+        }).catch(() => { /* The public catalog remains available. */ });
+    }
     invalidateSession = () => {
         if (!user) return;
         account.setReturn(route);
         user = null; sourceVersion++; audio.pause(); audio.removeAttribute('src');
         library = { likes: [], saved: [], savedAlbums: [], followedArtists: [], playlists: [] };
         confirmedLibrary = structuredClone(library); libraryReady = false;
+        recommendations.hidden = true; recommendations.replaceChildren();
         updateProfile(null); listening.reset(); closeDialogs(); studio.enter('login'); premium.enter('login');
         additionalFeatures.forEach(feature => feature.invalidate());
         $$('[data-studio-content], [data-account-content="profile"], [data-account-content="settings"], [data-premium-content]').forEach(node => { node.innerHTML = ''; });
@@ -766,7 +801,7 @@ import { createSecurityFeature } from '../features/account/security.js';
     };
     if (user) { premium.init(); accountRepository.getSettings().then(applySettings).catch(() => {}); }
     listening.init();
-    onboarding.init();
+    if (runtimeConfig.mode !== 'api' || runtimeConfig.apiContract !== 'spring') onboarding.init();
     if (bootErrors.length) {
         $('#app-status').hidden = false;
         $('#app-status').innerHTML = '<h2>Một số dữ liệu chưa tải được</h2><p></p><button class="button button-outline" type="button">Tải lại dữ liệu</button>';

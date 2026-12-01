@@ -19,7 +19,7 @@ export function createAccountFeature({repository,navigate,showToast,getUser,onPr
     const shell=(id,body,submit)=>`${note()}<form id="${id}" class="surface-panel flow-form">${errorRegion}${body}<button class="button button-primary" type="submit">${submit}</button></form>`;
     const passwordFields=()=>`${field('password','Mật khẩu mới','password','','required minlength="8" maxlength="128" autocomplete="new-password"')}${field('confirmPassword','Nhập lại mật khẩu','password','','required minlength="8" maxlength="128" autocomplete="new-password"')}<p class="section-caption">Từ 8 đến 128 ký tự.</p>`;
     const remember=(destination)=>{ try { sessionStorage?.setItem('sonora.auth.return',safeDestination(destination)); } catch { /* Memory navigation remains available. */ } };
-    const destination=()=>{ let value;try { value=sessionStorage?.getItem('sonora.auth.return');sessionStorage?.removeItem('sonora.auth.return'); } catch { /* Default route. */ } return safeDestination(value); };
+    const destination=(fallback='home')=>{ let value;try { value=sessionStorage?.getItem('sonora.auth.return');sessionStorage?.removeItem('sonora.auth.return'); } catch { /* Default route. */ } return safeDestination(value || fallback); };
     const setReturn=(value)=>remember(value);
     const requireUser=(destination)=>{ if (getUser()) return true;remember(destination);navigate('login');return false; };
     async function enter(next) {
@@ -37,6 +37,18 @@ export function createAccountFeature({repository,navigate,showToast,getUser,onPr
             draw(token?shell('verify-form',`<p>Mở liên kết từ email rồi nhấn xác minh.</p><input name="token" type="hidden" value="${e(token)}">`,'Xác minh email'):shell('resend-form',`${field('email','Email tài khoản','email','','required maxlength="254" autocomplete="email"')}<p class="section-caption">Nếu tài khoản đang chờ xác minh, bạn sẽ nhận được liên kết mới.</p>`,'Gửi lại email xác minh'));
         }
         if (route==='profile') draw(`${note()}<div class="settings-grid">${shell('profile-form',`${field('fullName','Tên hiển thị','text',user.fullName,'required maxlength="120" autocomplete="name"')}${field('email','Email tài khoản','email',user.email,'disabled autocomplete="email"')}<label for="profile-bio">Giới thiệu<textarea id="profile-bio" name="bio" maxlength="500" rows="4">${e(user.bio)}</textarea></label>`,'Lưu hồ sơ')}${shell('avatar-form',`<h2>Ảnh đại diện</h2>${user.avatarUrl?`<img class="profile-avatar-preview" src="${e(user.avatarUrl)}" alt="Ảnh đại diện hiện tại">`:''}<label for="profile-avatar">Chọn ảnh mới<span class="button button-outline file-pick-button">Chọn ảnh trên thiết bị</span><input class="sr-only" id="profile-avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp" required><small data-avatar-file-label>Chưa chọn ảnh</small></label><p class="section-caption">JPG, PNG hoặc WebP · Tối đa 2 MB.</p>`,'Lưu ảnh đại diện')}</div>`);
+        if (repository.spring && route === 'verify-email' && !new URLSearchParams(location.search).get('token')) {
+            if (!requireUser('verify-email')) return;
+            draw('<p role="status">Đang kiểm tra email…</p>');
+            try {
+                const status = await repository.getEmailVerification();
+                if (token !== generation) return;
+                if (status?.verified) finish('Email đã được xác minh', 'Bạn có thể tiếp tục sử dụng Sonora.', 'profile', 'Về hồ sơ');
+                else draw(shell('resend-form', '<p>Gửi liên kết xác minh đến email của tài khoản hiện tại.</p>', 'Gửi email xác minh'));
+            } catch (error) {
+                if (token === generation) draw(`<p role="alert">${e(error.message)}</p><button class="button button-outline" data-account-action="retry">Thử lại</button>`);
+            }
+        }
         if (route==='settings') {
             draw('<p role="status">Đang tải cài đặt…</p>');
             try {
@@ -44,6 +56,32 @@ export function createAccountFeature({repository,navigate,showToast,getUser,onPr
                 onSettings(settings);
                 draw(`${note()}<div class="settings-grid">${shell('settings-form',`<h2>Trải nghiệm nghe</h2><label class="check-label"><input type="checkbox" name="autoplay" ${settings.autoplay?'checked':''}> Tự chuyển sang bài tiếp theo</label><label class="check-label"><input type="checkbox" name="reducedMotion" ${settings.reducedMotion?'checked':''}> Giảm chuyển động</label><label for="settings-volume">Âm lượng mặc định<input id="settings-volume" type="range" name="volume" min="0" max="100" value="${settings.volume}"><output id="settings-volume-value">${settings.volume}%</output></label>`,'Lưu cài đặt')}${shell('password-form',`<h2>Đổi mật khẩu</h2>${field('currentPassword','Mật khẩu hiện tại','password','','required maxlength="128" autocomplete="current-password"')}${passwordFields()}`,'Đổi mật khẩu')}</div>${repository.mode==='demo'?'<section class="surface-panel demo-identities"><h2>Thử vai trò trong bản xem trước</h2><p>Đổi tài khoản minh họa để xem các luồng có phân quyền. Không thay đổi vai trò tài khoản thật.</p><div class="detail-actions"><button class="button button-outline" data-account-action="identity" data-id="demo-user">Người nghe</button><button class="button button-outline" data-account-action="identity" data-id="demo-artist">Nghệ sĩ</button><button class="button button-outline" data-account-action="identity" data-id="demo-admin">Quản trị</button></div></section>':''}`);
             } catch (error) { if (token===generation) draw(`<div class="empty-state" role="alert"><h2>Chưa tải được cài đặt</h2><p>${e(error.message)}</p><button class="button button-primary" data-account-action="retry">Thử lại</button></div>`); }
+        }
+        if (repository.spring && route === 'login') {
+            try {
+                const url = await repository.getGoogleLoginUrl();
+                if (url && token === generation) document.querySelector('#login-form')?.insertAdjacentHTML('beforeend',
+                    `<div class="login-google"><span class="login-divider" aria-hidden="true">hoặc</span><a class="button login-google-button" href="${e(url)}"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="20" height="20" alt="">Đăng nhập bằng Google</a></div>`);
+            } catch { /* Password sign-in remains available. */ }
+        }
+        if (repository.spring && route === 'profile') {
+            const profileForm = document.querySelector('#profile-form');
+            profileForm?.querySelector('[name=bio]').closest('label').remove();
+            document.querySelector('#avatar-form')?.remove();
+            profileForm?.insertAdjacentHTML('beforeend', '<a class="text-link" href="#verify-email" data-view-link="verify-email">Xác minh email</a>');
+            try {
+                const profile = await repository.getProfile().catch(() => null);
+                if (token !== generation) return;
+                if (profileForm && profile) profileForm.elements.fullName.value = profile.fullName;
+                const status = await repository.getGoogleStatus();
+                if (status?.enabled && token === generation) root()?.insertAdjacentHTML('beforeend', `<section class="surface-panel section-block"><h2>Tài khoản Google</h2>${status.linked
+                    ? '<p>Đã liên kết tài khoản Google.</p><button class="button button-outline" type="button" data-account-action="unlink-google">Hủy liên kết Google</button>'
+                    : '<p>Đăng nhập lại bằng phương thức đang dùng trước khi liên kết.</p><button class="button button-outline" type="button" data-account-action="link-google">Liên kết Google</button>'}</section>`);
+            } catch { /* Profile remains available. */ }
+        }
+        if (repository.spring && route === 'settings' && token === generation) {
+            document.querySelector('#password-form')?.remove();
+            document.querySelector('#settings-form')?.insertAdjacentHTML('afterbegin', '<p class="section-caption">Cài đặt nghe nhạc được lưu trên thiết bị này.</p>');
         }
     }
     document.addEventListener('input',(event)=>{ if (event.target.name==='volume' && event.target.closest('#settings-form')) event.target.closest('label').querySelector('output').textContent=`${event.target.value}%`; });
@@ -73,9 +111,11 @@ export function createAccountFeature({repository,navigate,showToast,getUser,onPr
         if(control.dataset.accountAction==='retry') { enter(route);return; }
         control.disabled=true;
         try {
+            if(control.dataset.accountAction==='link-google') location.assign(await repository.startGoogleLink());
+            if(control.dataset.accountAction==='unlink-google') { await repository.unlinkGoogle(); await enter(route); }
             if(control.dataset.accountAction==='logout') { await repository.logout();onAuthenticated('home'); }
             if(control.dataset.accountAction==='identity') { await repository.useDemoIdentity(control.dataset.id);onAuthenticated('settings'); }
         } catch(error) { showToast(error.message); } finally {control.disabled=false;}
     });
-    return {enter,requireUser,setReturn};
+    return {enter,requireUser,setReturn,destination};
 }

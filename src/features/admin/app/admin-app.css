@@ -157,7 +157,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
     .admin-workspace-label { display: none; }
     .admin-workspace-main { padding: 24px; }
     .page-heading { margin-left: 0; }
-    [data-admin-content] { grid-template-columns: 1fr; gap: 24px; }
+    [data-admin-content] { grid-template-columns: minmax(0, 1fr); gap: 24px; }
     .admin-console-nav { position: static; flex-direction: row; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
     .admin-console-nav a { padding: 10px 12px; }
     .admin-role-grid { grid-template-columns: 1fr; gap: 10px; }
@@ -180,7 +180,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
     #admin-current-user { display: none; }
     .admin-workspace-main { padding: 24px 16px; }
     .admin-console-nav a { flex: 1 1 44%; font-size: 12px; padding: 10px; }
-    .admin-metric-grid { gap: 8px; }
+    .admin-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .admin-metric { padding: 16px 12px; }
     .admin-metric strong { font-size: 28px; }
     .admin-metric span { font-size: 11px; }
@@ -195,11 +195,15 @@ input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
     .admin-facts, .admin-audit-diff { grid-template-columns: 1fr; }
     .admin-history li { flex-wrap: wrap; }
     .pagination { flex-wrap: wrap; justify-content: center; }
-    .section-heading { align-items: flex-start; }
+    .section-heading { align-items: flex-start; flex-wrap: wrap; }
     .section-heading > .button { flex-shrink: 0; }
     .surface-panel { padding: 20px; }
-    .admin-metric { padding: 16px 12px; }
     .modal { padding: 24px; }
     .admin-app-footer { padding: 16px; flex-wrap: wrap; }
+}
+@media (max-width: 360px) {
+    .admin-app-header, .admin-workspace-main { padding-inline: 12px; }
+    .admin-task { padding: 12px; }
+    .login-intro, .login-main { padding-inline: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }

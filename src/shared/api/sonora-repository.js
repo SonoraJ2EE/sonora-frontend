@@ -1,12 +1,12 @@
 ﻿import { demoCatalog } from '../../features/music/api/demo-catalog.js';
-import { createHttpClient } from './http-client.js';
+import { ApiError, createHttpClient } from './http-client.js';
 import { extendedCatalog } from '../../features/music/api/extended-catalog.js';
 
 const clone = (value) => structuredClone(value);
 const idOf = (value) => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 const validId = (value) => /^[a-zA-Z0-9_-]+$/.test(value);
 export const safeMediaUrl = (value) => typeof value === 'string' && (/^https?:\/\//i.test(value) || /^\/(?!\/)/.test(value)) ? value : null;
-export function normalizeCatalog(raw) {
+export function normalizeCatalog(raw, {allowSingles = false} = {}) {
     if (!raw || !['tracks', 'artists', 'albums', 'collections'].every((key) => Array.isArray(raw[key]))) throw new Error('Danh mục nhạc không hợp lệ.');
     const catalog = clone(raw);
     for (const key of ['tracks', 'artists', 'albums', 'collections']) {
@@ -28,7 +28,8 @@ export function normalizeCatalog(raw) {
     for (const track of catalog.tracks) {
         track.artistId = idOf(track.artistId); track.albumId = idOf(track.albumId);
         const artist = catalog.artists.find((item) => item.id === track.artistId);
-        if (!artist || !catalog.albums.some((item) => item.id === track.albumId) || !Number.isFinite(track.duration) || track.duration < 0) throw new Error('Bài hát thiếu nghệ sĩ, album hoặc thời lượng hợp lệ.');
+        const hasAlbum = catalog.albums.some((item) => item.id === track.albumId);
+        if (!artist || !(hasAlbum || (allowSingles && !track.albumId)) || !Number.isFinite(track.duration) || track.duration < 0) throw new Error('Bài hát thiếu nghệ sĩ, album hoặc thời lượng hợp lệ.');
         track.artist = artist.name;
         track.audioUrl = safeMediaUrl(track.audioUrl);
     }
@@ -40,6 +41,51 @@ export function normalizeCatalog(raw) {
     }
     if (catalog.albums.some((album) => !catalog.artists.some((artist) => artist.id === album.artistId))) throw new Error('Album thiếu nghệ sĩ.');
     return catalog;
+}
+
+async function loadSpringCatalog(request) {
+    const songs = await request('/songs');
+    if (songs.length === 20) {
+        for (let page = 1; ; page++) {
+            const batch = await request(`/songs?page=${page}&size=20`);
+            songs.push(...batch);
+            if (batch.length < 20) break;
+        }
+    }
+    const artistIds = [...new Set(songs.map(song => idOf(song.uploaderId)))];
+    const artists = await Promise.all(artistIds.map(async id => {
+        if (!validId(id)) throw new Error('Mã nghệ sĩ không hợp lệ.');
+        try {
+            const profile = await request(`/artists/${id}`);
+            return {id, name: profile.stageName, bio: profile.bio, cover: profile.avatarUrl};
+        } catch (error) {
+            if (error.status !== 404) throw error;
+            return {id, name: `Nghệ sĩ #${id}`, cover: '/images/placeholder.svg'};
+        }
+    }));
+    const tracks = songs.map(song => ({
+        id: song.id, artistId: song.uploaderId, title: song.title, duration: song.durationSeconds ?? 0,
+        cover: safeMediaUrl(song.coverUrl) || '/images/placeholder.svg', audioUrl: song.audioUrl
+    }));
+    const index = new Map(tracks.map(track => [String(track.id), track]));
+    const releases = await Promise.all(artists.map(async artist => {
+        const rows = [];
+        for (let page = 0; ; page++) {
+            const batch = await request(`/artists/${artist.id}/releases?page=${page}&size=50`);
+            rows.push(...batch);
+            if (batch.length < 50) return rows;
+        }
+    }));
+    const albums = releases.flat().flatMap(({release, songs: releaseSongs}) => {
+        const albumTracks = releaseSongs.map(song => String(song.id)).filter(id => index.has(id));
+        if (!albumTracks.length) return [];
+        for (const id of albumTracks) index.get(id).albumId ||= release.id;
+        return [{
+            id: release.id, artistId: release.userId, title: release.title, description: release.description,
+            type: release.kind === 'EP' ? 'EP' : 'Album', tracks: albumTracks, cover: index.get(albumTracks[0]).cover
+        }];
+    });
+    return normalizeCatalog({tracks, artists, albums, collections: []}, {allowSingles: true});
 }
 export function normalizeLibrary(raw, catalog) {
     const known = (key) => new Set(catalog[key].map((item) => item.id));
@@ -56,6 +102,8 @@ export function createSonoraRepository(config = {}, { storage, fetcher, catalogS
     const mode = config.mode || 'demo';
     if (!['demo', 'api'].includes(mode)) throw new Error('Chế độ dữ liệu không hợp lệ.');
     const request = createHttpClient({ baseUrl: config.apiBase || '/api', fetcher, csrfToken: config.csrfToken, csrfHeader: config.csrfHeader, onUnauthorized: config.onUnauthorized });
+    const spring = mode === 'api' && config.apiContract === 'spring';
+    const pendingPlaylists = new Map();
     const key = config.userId ? `sonora.library.v2.${config.userId}` : 'sonora.library.v1';
     let catalog;
     const requireCatalog = () => { if (!catalog) throw new Error('Cần tải danh mục trước khi tải thư viện.'); };
@@ -63,18 +111,54 @@ export function createSonoraRepository(config = {}, { storage, fetcher, catalogS
         if (!value || !['likes', 'saved', 'playlists'].every((key) => Array.isArray(value[key]))) throw new Error('Máy chủ trả về thư viện không hợp lệ.');
         return normalizeLibrary(value, catalog);
     };
+    const springPlaylist = (playlist, songs = []) => ({
+        id: playlist.id, title: playlist.name, description: playlist.description, tracks: songs.map(song => song.songId)
+    });
+    const readSpringLibrary = async () => {
+        const [favorites, playlists] = await Promise.all([request('/favorites'), request('/playlists')]);
+        const lists = await Promise.all(playlists.map(async playlist =>
+            springPlaylist(playlist, await request(`/playlists/${encodeURIComponent(playlist.id)}/songs`))));
+        return normalizeLibrary({likes: favorites.map(favorite => favorite.songId), playlists: lists}, catalog);
+    };
     return {
-        mode,
-        async getCatalog() { let state;if(mode==='demo'){try{state=JSON.parse(storage?.getItem('sonora.workspace.demo.v1'));}catch{/* Demo metadata recovery. */}}catalog = normalizeCatalog(mode === 'api' ? await request('/catalog') : catalogSeed || extendedCatalog(demoCatalog,state)); return clone(catalog); },
+        mode, spring,
+        async recommendations() {
+            return spring ? (await request('/recommendations?limit=10')).songs.map(song => String(song.songId)) : [];
+        },
+        async getCatalog() {
+            if (spring) {
+                catalog = await loadSpringCatalog(request);
+            } else if (mode === 'api') {
+                catalog = normalizeCatalog(await request('/catalog'));
+            } else {
+                let state;
+                try { state = JSON.parse(storage?.getItem('sonora.workspace.demo.v1')); } catch { /* Demo metadata recovery. */ }
+                catalog = normalizeCatalog(catalogSeed || extendedCatalog(demoCatalog, state));
+            }
+            return clone(catalog);
+        },
         async getLibrary() {
             requireCatalog();
+            if (spring) return readSpringLibrary();
             if (mode === 'api') return readApiLibrary(await request('/me/library'));
             let saved;
             try { saved = JSON.parse(storage?.getItem(key)); if (!saved && config.userId === 'demo-user') saved = JSON.parse(storage?.getItem('sonora.library.v1')); } catch { /* Corrupt/disabled storage does not block browsing. */ }
             return normalizeLibrary(saved || (config.userId && config.userId !== 'demo-user' ? {} : { likes: ['va-em', 'sau-con-mua'], saved: ['indie'] }), catalog);
         },
-        async saveLibrary(value) {
+        async saveLibrary(value, previous) {
             requireCatalog(); const normalized = normalizeLibrary(value, catalog);
+            if (spring) {
+                const current = previous || await readSpringLibrary();
+                if (normalized.saved.length || normalized.savedAlbums.length || normalized.followedArtists.length) {
+                    throw new ApiError('Máy chủ hiện chỉ hỗ trợ lưu bài hát yêu thích.', 422);
+                }
+                const changes = [
+                    ...normalized.likes.filter(id => !current.likes.includes(id)).map(id => [id, 'POST']),
+                    ...current.likes.filter(id => !normalized.likes.includes(id)).map(id => [id, 'DELETE'])
+                ];
+                for (const [id, method] of changes) await request(`/favorites/${encodeURIComponent(id)}`, {method});
+                return readSpringLibrary();
+            }
             if (mode === 'api') {
                 const { likes, saved, savedAlbums, followedArtists } = normalized;
                 const result = await request('/me/library', { method: 'PUT', body: { likes, saved, savedAlbums, followedArtists } });
@@ -91,7 +175,30 @@ export function createSonoraRepository(config = {}, { storage, fetcher, catalogS
             const title = typeof draft.title === 'string' ? draft.title.trim() : '';
             if (!title || title.length > 80) throw new Error('Tên playlist phải có từ 1 đến 80 ký tự.');
             if (draft.requestId && !validId(draft.requestId)) throw new Error('Mã yêu cầu tạo playlist không hợp lệ.');
-            const created = mode === 'api'
+            let springResult;
+            if (spring) {
+                const trackIds = [...new Set(draft.tracks || [])].map(String);
+                if (trackIds.some(id => !catalog.tracks.some(track => track.id === id))) throw new ApiError('Bài hát không còn trong danh mục.', 422);
+                let playlist = pendingPlaylists.get(draft.requestId);
+                if (playlist) {
+                    if (playlist.name !== title) throw new ApiError('Playlist đã được tạo. Tải lại thư viện để đổi tên.', 409);
+                } else {
+                    playlist = await request('/playlists', {method: 'POST', body: {name: title}});
+                    if (draft.requestId) pendingPlaylists.set(draft.requestId, playlist);
+                }
+                const path = `/playlists/${encodeURIComponent(playlist.id)}/songs`;
+                try {
+                    const installed = trackIds.length ? await request(path) : [];
+                    const current = new Set(installed.map(song => String(song.songId)));
+                    for (const id of trackIds) {
+                        if (!current.has(id)) installed.push(await request(`${path}/${encodeURIComponent(id)}`, {method: 'POST'}));
+                    }
+                    springResult = springPlaylist(playlist, installed);
+                } catch (error) {
+                    throw new ApiError(`Đã tạo playlist. Chưa thêm được bài hát. ${error.message}`, error.status);
+                }
+            }
+            const created = spring ? springResult : mode === 'api'
                 ? await request('/me/playlists', { method: 'POST', body: { title, tracks: draft.tracks || [] }, headers: { 'Idempotency-Key': draft.requestId || crypto.randomUUID() } })
                 : { id: `user-${globalThis.crypto.randomUUID()}`, title, tracks: draft.tracks || [] };
             const createdId = idOf(created?.id);
@@ -99,6 +206,7 @@ export function createSonoraRepository(config = {}, { storage, fetcher, catalogS
             if (!validId(createdId) || currentLibrary.playlists.some((list) => list.id === createdId) || catalog.collections.some((list) => list.id === createdId)) throw new Error('Máy chủ trả về mã playlist không hợp lệ.');
             const next = normalizeLibrary({ ...currentLibrary, playlists: [...currentLibrary.playlists, created] }, catalog);
             if (!next.playlists.some((list) => list.id === createdId)) throw new Error('Chưa nhận được playlist vừa tạo.');
+            if (spring) pendingPlaylists.delete(draft.requestId);
             // The server owns canonical IDs in API mode; do not navigate with a temporary client ID.
             if (mode === 'demo') {
                 if (!storage) throw new Error('Trình duyệt không cho phép lưu thư viện.');
@@ -110,7 +218,7 @@ export function createSonoraRepository(config = {}, { storage, fetcher, catalogS
         async getStreamUrl(id) {
             requireCatalog();
             if (!catalog.tracks.some((track) => track.id === id)) throw new Error('Không tìm thấy bài hát.');
-            const value = mode === 'api' ? (await request(`/songs/${encodeURIComponent(id)}/stream-url`))?.url : catalog.tracks.find((track) => track.id === id).audioUrl;
+            const value = mode === 'api' && !spring ? (await request(`/songs/${encodeURIComponent(id)}/stream-url`))?.url : catalog.tracks.find((track) => track.id === id).audioUrl;
             if (!value) return null;
             const url = safeMediaUrl(value);
             if (!url) throw new Error('Địa chỉ âm thanh không hợp lệ.');
@@ -123,6 +231,23 @@ export function createSonoraRepository(config = {}, { storage, fetcher, catalogS
             const title = typeof draft.title === 'string' ? draft.title.trim() : '';
             if (!title || title.length > 80 || typeof draft.description !== 'string' || draft.description.length > 500 || !['PUBLIC','PRIVATE'].includes(draft.visibility) || (draft.cover && !safeMediaUrl(draft.cover)) || !Array.isArray(draft.tracks) || new Set(draft.tracks).size !== draft.tracks.length || draft.tracks.some(id => !catalog.tracks.some(track => track.id === id))) throw new Error('Thông tin playlist không hợp lệ. Kiểm tra tên, ảnh, mô tả và bài hát.');
             const body = { title, description:draft.description.trim(),cover:draft.cover || null,visibility:draft.visibility,tracks:[...draft.tracks],version:existing.version };
+            if (spring) {
+                const path = `/playlists/${encodeURIComponent(playlistId)}`;
+                if (body.cover || body.visibility === 'PUBLIC') throw new ApiError('Máy chủ hiện chỉ hỗ trợ playlist riêng tư và ảnh bìa mặc định.', 422);
+                const retained = existing.tracks.filter(id => body.tracks.includes(id));
+                const added = body.tracks.filter(id => !existing.tracks.includes(id));
+                if ([...retained, ...added].some((id, index) => id !== body.tracks[index])) {
+                    throw new ApiError('Máy chủ chưa hỗ trợ đổi thứ tự bài hát trong playlist.', 422);
+                }
+                if (title !== existing.title || body.description !== existing.description) {
+                    await request(path, {method: 'PUT', body: {name: title, description: body.description}});
+                }
+                for (const id of existing.tracks.filter(id => !retained.includes(id))) {
+                    await request(`${path}/songs/${encodeURIComponent(id)}`, {method: 'DELETE'});
+                }
+                for (const id of added) await request(`${path}/songs/${encodeURIComponent(id)}`, {method: 'POST'});
+                return readSpringLibrary();
+            }
             const result = mode === 'api' ? await request(`/me/playlists/${encodeURIComponent(playlistId)}`,{method:'PUT',body}) : { ...existing,...body,version:existing.version+1,shareId:body.visibility==='PUBLIC'?(existing.shareId || crypto.randomUUID()):null };
             if (idOf(result?.id) !== playlistId || !Array.isArray(result.tracks)) throw new Error('Máy chủ chưa xác nhận đúng playlist đã sửa.');
             const next=normalizeLibrary({...currentLibrary,playlists:currentLibrary.playlists.map(item=>item.id===playlistId?result:item)},catalog);
@@ -142,6 +267,10 @@ export function createSonoraRepository(config = {}, { storage, fetcher, catalogS
         },
         async deletePlaylist(playlistId,currentLibrary) {
             requireCatalog();const existing=currentLibrary.playlists.find(item=>item.id===playlistId);if(!existing)throw new Error('Chỉ có thể xóa playlist của bạn.');
+            if (spring) {
+                await request(`/playlists/${encodeURIComponent(playlistId)}`, {method: 'DELETE'});
+                return readSpringLibrary();
+            }
             if(mode==='api') {const value=await request(`/me/playlists/${encodeURIComponent(playlistId)}`,{method:'DELETE',headers:{'If-Match':String(existing.version)}});if(value!==null && value?.deleted!==true)throw new Error('Máy chủ chưa xác nhận playlist đã xóa.');}
             const next=normalizeLibrary({...currentLibrary,playlists:currentLibrary.playlists.filter(item=>item.id!==playlistId)},catalog);
             if(mode==='demo'){if(!storage)throw new Error('Trình duyệt không cho phép lưu thư viện.');try{storage.setItem(key,JSON.stringify(next));}catch{throw new Error('Chưa xóa được playlist.');}}

@@ -2,7 +2,8 @@
     const config = {
         mode: env.VITE_DATA_MODE || 'demo',
         apiBase: env.VITE_API_BASE || '/api',
-        paymentHosts: (env.VITE_PAYMENT_HOSTS || '').split(',').map(host => host.trim()).filter(Boolean),
+        ...(env.VITE_API_CONTRACT === 'spring' ? {apiContract: 'spring'} : {}),
+        paymentHosts: (env.VITE_PAYMENT_HOSTS || (env.VITE_API_CONTRACT === 'spring' ? 'sandbox.vnpayment.vn' : '')).split(',').map(host => host.trim()).filter(Boolean),
         ...overrides
     };
     if (!['demo', 'api'].includes(config.mode)) throw new Error('VITE_DATA_MODE must be demo or api.');

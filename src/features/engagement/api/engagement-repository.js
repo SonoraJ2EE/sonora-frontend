@@ -20,6 +20,38 @@ export function normalizePreferences(value,catalog) {
 }
 export function createEngagementRepository(config={}, {storage,fetcher,workspace=createDemoWorkspace(storage),catalog={artists:[],tracks:[],albums:[],collections:[]}}={}) {
     const mode=config.mode||'demo';if(!['demo','api'].includes(mode))throw new Error('Chế độ dữ liệu không hợp lệ.');
+    const spring = mode === 'api' && config.apiContract === 'spring';
+    const noticeKey = `sonora.notifications.read.${config.userId}`;
+    let readNotices = {};
+    if (spring) {
+        try { readNotices = JSON.parse(storage?.getItem(noticeKey) || '{}') || {}; } catch { /* Recover local read markers. */ }
+    }
+    const notices = new Map();
+    let cursor = 0;
+    const assortedNotices = () => [...notices.values()].reverse().map(row => ({...row, readAt: readNotices[row.id] || null}));
+    const titles = {
+        PAYMENT_SUCCESS: 'Thanh toán Premium thành công', ARTIST_APPROVED: 'Hồ sơ nghệ sĩ đã được duyệt',
+        ARTIST_REJECTED: 'Hồ sơ nghệ sĩ chưa được duyệt', SONG_APPROVED: 'Bài hát đã được duyệt',
+        SONG_REJECTED: 'Bài hát chưa được duyệt', SONG_BLOCKED: 'Bài hát đã bị chặn', SONG_UNBLOCKED: 'Bài hát đã được mở lại'
+    };
+    const rememberNotice = row => {
+        if (!Number.isSafeInteger(row.id) || row.id <= cursor) return;
+        const payload = row.payload || {};
+        const billing = row.type === 'PAYMENT_SUCCESS';
+        const artist = typeof row.type === 'string' && row.type.startsWith('ARTIST_');
+        const type = billing ? 'SUBSCRIPTION' : Object.hasOwn(titles, row.type) ? 'MODERATION' : 'SYSTEM';
+        const target = billing ? 'subscription' : artist ? 'artist-application' : type === 'MODERATION' ? 'artist-studio' : '';
+        notices.set(String(row.id), normalizeNotification({
+            id: String(row.id), type, target, title: titles[row.type] || 'Cập nhật từ Sonora',
+            body: [payload.title || payload.stageName, payload.note].filter(item => typeof item === 'string').join(' · '),
+            createdAt: row.createdAt, readAt: null
+        }));
+        cursor = row.id;
+    };
+    const markRead = keys => {
+        keys.forEach(key => { readNotices[key] ||= now(); });
+        try { storage?.setItem(noticeKey, JSON.stringify(readNotices)); } catch { /* Keep read markers in memory. */ }
+    };
     const request=createHttpClient({...config,baseUrl:config.apiBase||'/api',fetcher});
     const ownCases=(items,appeal=false)=>{if(!Array.isArray(items))throw new Error('Danh sách hồ sơ không hợp lệ.');return items.map(value=>{const row=normalizeCase(value,appeal);if(config.userId && row.userId!==String(config.userId))throw new Error('Hồ sơ không thuộc tài khoản hiện tại.');return row;});};
     const deriveNotices=(state,user)=>{
@@ -46,7 +78,25 @@ export function createEngagementRepository(config={}, {storage,fetcher,workspace
     };
     return {
         mode,
+        watchNotifications(refresh) {
+            if (!spring || typeof EventSource === 'undefined') return null;
+            const stream = new EventSource(`${(config.apiBase || '/api').replace(/\/$/, '')}/notifications/stream?after=${cursor}`);
+            stream.addEventListener('notification', refresh);
+            stream.addEventListener('session-invalidated', () => {
+                stream.close();
+                config.onUnauthorized?.();
+            });
+            return stream;
+        },
         async notifications() {
+            if (spring) {
+                for (;;) {
+                    const batch = await request(`/notifications?after=${cursor}&limit=50`);
+                    const previous = cursor;
+                    batch.forEach(rememberNotice);
+                    if (batch.length < 50 || previous === cursor) return assortedNotices();
+                }
+            }
             if(mode==='api'){const value=await request('/me/notifications');if(!Array.isArray(value))throw new Error('Danh sách thông báo không hợp lệ.');return value.map(normalizeNotification);}
             const state=workspace.read();const user=actor(state);const data=extensions(state);
             deriveNotices(state,user);
@@ -54,12 +104,21 @@ export function createEngagementRepository(config={}, {storage,fetcher,workspace
             return data.notifications.filter(item=>item.userId===user.id).map(normalizeNotification);
         },
         async readNotification(key) {
+            if (spring) {
+                if (!notices.has(key)) throw new ApiError('Không tìm thấy thông báo.', 404);
+                markRead([key]);
+                return {...notices.get(key), readAt: readNotices[key]};
+            }
             key=id(key);if(mode==='api'){const result=checked(await request(`/me/notifications/${key}/read`,{method:'POST',body:{}}),normalizeNotification,key);if(!result.readAt)throw new Error('Máy chủ chưa xác nhận đã đọc.');return result;}
             const state=workspace.read();const user=actor(state);deriveNotices(state,user);
             const record=extensions(state).notifications.find(item=>item.id===key && item.userId===user.id);
             if(!record)throw new ApiError('Thông báo không còn khả dụng. Làm mới để cập nhật.',404);record.readAt=record.readAt||now();workspace.write(state);return normalizeNotification(record);
         },
         async readAll() {
+            if (spring) {
+                markRead([...notices.keys()]);
+                return assortedNotices();
+            }
             if(mode==='api'){const value=await request('/me/notifications/read-all',{method:'POST',body:{}});if(!Array.isArray(value))throw new Error('Máy chủ chưa xác nhận danh sách đã đọc.');const rows=value.map(normalizeNotification);if(rows.some(row=>!row.readAt))throw new Error('Vẫn có thông báo chưa được xác nhận đã đọc.');return rows;}
             const state=workspace.read();const user=actor(state);deriveNotices(state,user);const data=extensions(state);data.notifications.filter(item=>item.userId===user.id).forEach(item=>{item.readAt=item.readAt||now();});workspace.write(state);return data.notifications.filter(item=>item.userId===user.id).map(normalizeNotification);
         },

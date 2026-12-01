@@ -34,9 +34,17 @@ export function normalizeOrder(value) {
     if (!value || value.id == null || value.planId == null || !validId(String(value.id)) || !validId(String(value.planId)) || !['PENDING', 'SUCCESS', 'FAILED', 'CANCELLED', 'EXPIRED'].includes(value.status) || !Number.isSafeInteger(value.amount) || value.amount <= 0 || value.currency !== 'VND' || !Number.isFinite(Date.parse(value.createdAt))) throw new Error('Thông tin giao dịch không hợp lệ.');
     return { ...value, id: String(value.id), planId: String(value.planId), planName: typeof value.planName === 'string' ? value.planName : 'Premium' };
 }
-export function verifiedPaymentState(order, subscription) {
+export function verifiedPaymentState(order, subscription, spring = false) {
+    if (spring) return order.status;
     if (order.status === 'SUCCESS') return order.entitlementApplied === true && subscription.status === 'ACTIVE' && subscription.planId === order.planId ? 'SUCCESS' : 'ACTIVATING';
     return order.status;
+}
+function normalizeSpringOrder(value) {
+    return normalizeOrder({
+        id: value?.orderRef, planId: value?.planId, amount: value?.amountVnd, currency: value?.currency,
+        status: value?.status === 'CANCELED' ? 'CANCELLED' : value?.status,
+        createdAt: value?.createdAt, expiresAt: value?.expiresAt, provider: value?.provider
+    });
 }
 export function validatePaymentUrl(value, allowedHosts = []) {
     let url;
@@ -46,6 +54,7 @@ export function validatePaymentUrl(value, allowedHosts = []) {
 }
 export function createPremiumRepository(config = {}, { storage, fetcher, now = () => new Date() } = {}) {
     const mode = config.mode || 'demo';
+    const spring = mode === 'api' && config.apiContract === 'spring';
     if (!['demo', 'api'].includes(mode)) throw new Error('Chế độ Premium không hợp lệ.');
     const request = createHttpClient({ baseUrl: config.apiBase || '/api', fetcher, csrfToken: config.csrfToken, csrfHeader: config.csrfHeader, onUnauthorized: config.onUnauthorized });
     const key = config.userId ? `sonora.premium.demo.v1.${config.userId}` : 'sonora.premium.demo.v1';
@@ -62,16 +71,42 @@ export function createPremiumRepository(config = {}, { storage, fetcher, now = (
         state = next;
     };
     return {
-        mode,
-        async getPlans() { return normalizePlans(mode === 'api' ? await request('/subscriptions/plans') : demoPlans); },
-        async getSubscription() { return normalizeSubscription(mode === 'api' ? await request('/subscriptions/me') : state.subscription); },
+        mode, spring,
+        async getPermissions() { return request('/permissions'); },
+        async getSubscriptionHistory() { return request('/subscriptions/me/history?page=0&size=20'); },
+        async getTransactions(orderId) {
+            if (!validId(orderId)) throw new Error('Mã giao dịch không hợp lệ.');
+            return request(`/payments/${encodeURIComponent(orderId)}/transactions`);
+        },
+        async getPlans() {
+            if (spring) {
+                const plans = await request('/plans');
+                return normalizePlans(plans.filter(plan => plan.code !== 'FREE').map(plan => ({
+                    ...plan, amount: plan.priceVnd, periodDays: plan.durationDays
+                })));
+            }
+            return normalizePlans(mode === 'api' ? await request('/subscriptions/plans') : demoPlans);
+        },
+        async getSubscription() {
+            const value = mode === 'api' ? await request('/subscriptions/me') : state.subscription;
+            return normalizeSubscription(spring ? {...value, autoRenew: false} : value);
+        },
         async getOrders() {
             const orders = mode === 'api' ? await request('/payments') : state.orders;
             if (!Array.isArray(orders)) throw new Error('Lịch sử giao dịch không hợp lệ.');
-            return orders.map(normalizeOrder).sort((a,b) => Date.parse(b.createdAt)-Date.parse(a.createdAt));
+            return orders.map(spring ? normalizeSpringOrder : normalizeOrder).sort((a,b) => Date.parse(b.createdAt)-Date.parse(a.createdAt));
         },
-        async createCheckout(planId, requestId) {
+        async createCheckout(planId, requestId, planCode) {
             if (!validId(planId) || !validId(requestId)) throw new Error('Yêu cầu thanh toán không hợp lệ.');
+            if (spring) {
+                if (!validId(planCode) || requestId.length < 8 || requestId.length > 80) throw new Error('Yêu cầu thanh toán không hợp lệ.');
+                const value = await request('/payments/create', {method: 'POST', body: {planCode}, headers: {'Idempotency-Key': requestId}});
+                const order = normalizeSpringOrder(value);
+                if (order.planId !== planId || order.provider !== 'VNPAY') throw new Error('Giao dịch không khớp với gói hoặc cổng thanh toán đã chọn.');
+                const canRedirect = order.status === 'PENDING' && value.checkoutMethod === 'GET';
+                const hosts = config.paymentHosts || ['sandbox.vnpayment.vn'];
+                return {order, paymentUrl: canRedirect ? validatePaymentUrl(value.paymentUrl, hosts) : null};
+            }
             if (mode === 'api') {
                 const value = await request('/payments/vnpay/create', { method: 'POST', body: { planId }, headers: { 'Idempotency-Key': requestId } });
                 const order = normalizeOrder(value?.order);
@@ -92,7 +127,7 @@ export function createPremiumRepository(config = {}, { storage, fetcher, now = (
         async getOrder(id) {
             if (!validId(id)) throw new Error('Mã giao dịch không hợp lệ.');
             const order = mode === 'api' ? await request(`/payments/${encodeURIComponent(id)}`) : state.orders.find((item) => item.id === id);
-            const result = normalizeOrder(order);
+            const result = spring ? normalizeSpringOrder(order) : normalizeOrder(order);
             if (result.id !== id) throw new Error('Giao dịch trả về không khớp yêu cầu.');
             return result;
         },

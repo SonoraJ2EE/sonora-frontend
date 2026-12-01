@@ -45,6 +45,8 @@ export function createAccountRepository(config = {}, { storage, fetcher, workspa
     const mode = config.mode || 'demo';
     if (!['demo','api'].includes(mode)) throw new Error('Chế độ dữ liệu không hợp lệ.');
     const request = createHttpClient({ ...config, baseUrl:config.apiBase || '/api',fetcher });
+    const spring = mode === 'api' && config.apiContract === 'spring';
+    const settingsKey = () => `sonora.settings.${sessionId}`;
     let sessionId = null;
     const ownProfile = (value) => { const user=normalizeUser(value);if(!sessionId || user.id!==sessionId)throw new Error('Máy chủ trả về hồ sơ không khớp tài khoản.');return user; };
     const ack = (value) => { if (value?.ok !== true) throw new Error('Máy chủ chưa xác nhận thao tác.'); return value; };
@@ -54,9 +56,56 @@ export function createAccountRepository(config = {}, { storage, fetcher, workspa
         if (typeof csrf.token !== 'string' || typeof csrf.headerName !== 'string' || !/^[A-Za-z0-9_-]+$/.test(csrf.headerName)) throw new Error('Thông tin CSRF không hợp lệ.');
         for (const [name,content] of [['_csrf',csrf.token],['_csrf_header',csrf.headerName]]) { let meta=document.querySelector(`meta[name="${name}"]`); if (!meta) { meta=document.createElement('meta'); meta.name=name; document.head.append(meta); } meta.content=content; }
     };
+    const refreshCsrf = async () => updateCsrf(await request('/auth/csrf'));
+    const googleAuthorizationUrl = value => {
+        const path = '/oauth2/authorization/google';
+        if (typeof value !== 'string' || (value !== path && !value.startsWith(`${path}?link=`))) {
+            throw new Error('Đường dẫn đăng nhập Google không hợp lệ.');
+        }
+        return value;
+    };
+    const readSpringUser = (value) => {
+        const user = normalizeUser({...value, locked: false});
+        sessionId = user.id;
+        return user;
+    };
     return {
-        mode, workspace,
+        mode, workspace, spring,
+        async getGoogleLoginUrl() {
+            if (!spring) return null;
+            const providers = await request('/auth/providers');
+            return providers.googleEnabled === true ? googleAuthorizationUrl(providers.googleAuthorizationUrl) : null;
+        },
+        async getGoogleStatus() {
+            return spring ? request('/auth/google/status') : null;
+        },
+        async unlinkGoogle() {
+            await refreshCsrf();
+            await request('/auth/google/link', {method: 'DELETE', allowEmpty: true});
+        },
+        async getEmailVerification() {
+            return spring && sessionId ? request('/auth/email-verification/status') : null;
+        },
+        async getProfile() {
+            const value = await request('/users/me');
+            return ownProfile({...value, locked: false});
+        },
+        async startGoogleLink() {
+            await refreshCsrf();
+            const value = await request('/auth/google/link', {method: 'POST'});
+            return googleAuthorizationUrl(value.authorizationUrl);
+        },
         async getSession() {
+            if (spring) {
+                await refreshCsrf();
+                try {
+                    return readSpringUser(await request('/auth/me'));
+                } catch (error) {
+                    if (error.status !== 401) throw error;
+                    sessionId = null;
+                    return null;
+                }
+            }
             if (mode==='api') {
                 const value=await request('/auth/session');
                 if (!value || !Object.hasOwn(value,'user')) throw new Error('Phiên đăng nhập không hợp lệ.');
@@ -66,6 +115,12 @@ export function createAccountRepository(config = {}, { storage, fetcher, workspa
         },
         async login(data) {
             validateAccountForm('login',data);
+            if (spring) {
+                await refreshCsrf();
+                const value = await request('/auth/login', {method: 'POST', body: {email: data.email.trim(), password: data.password}});
+                await refreshCsrf();
+                return readSpringUser(value);
+            }
             if (mode==='api') { const value=await request('/auth/login',{method:'POST',body:{email:data.email.trim(),password:data.password}}); updateCsrf(value?.csrf);const user=normalizeUser(value?.user);if(user.locked)throw new ApiError('Tài khoản đang bị khóa.',403);sessionId=user.id;return user; }
             const state=workspace.read(); let user=state.users.find(user=>user.email.toLowerCase()===data.email.trim().toLowerCase());
             if (!user) { user={id:`demo-${crypto.randomUUID()}`,fullName:data.email.split('@')[0],email:data.email.trim(),role:'USER',locked:false,avatarUrl:'',bio:''}; state.users.push(user);extensions(state).onboarding[user.id]={completed:false,artistIds:[],genres:[],version:0}; }
@@ -75,18 +130,65 @@ export function createAccountRepository(config = {}, { storage, fetcher, workspa
         async register(data) {
             validateAccountForm('register',data);
             if (!data.terms) throw new Error('Bạn cần đồng ý điều khoản để đăng ký.');
-            if (mode==='api') return ack(await request('/auth/register',{method:'POST',body:{email:data.email.trim(),fullName:data.fullName.trim(),password:data.password,termsAccepted:true}}));
+            if (mode==='api') {
+                if (spring) await refreshCsrf();
+                const value = await request('/auth/register', {method: 'POST', body: {email: data.email.trim(), fullName: data.fullName.trim(), password: data.password, ...(!spring && {termsAccepted: true})}});
+                return spring ? {ok: true} : ack(value);
+            }
             // No real credentials, secrets, auth tokens or passwords are stored in demo mode.
             const state=workspace.read(); if (state.users.some(user=>user.email.toLowerCase()===data.email.trim().toLowerCase())) throw new Error('Email minh họa đã tồn tại. Hãy đăng nhập hoặc thử email khác.');
             const user={id:`demo-${crypto.randomUUID()}`,email:data.email.trim(),fullName:data.fullName.trim(),role:'USER',locked:false,avatarUrl:'',bio:''};state.users.push(user);extensions(state).onboarding[user.id]={completed:false,artistIds:[],genres:[],version:0};workspace.write(state); return {ok:true};
         },
-        async forgot(data) { validateAccountForm('forgot',data); return mode==='api'?ack(await request('/auth/forgot-password',{method:'POST',body:{email:data.email.trim()}})):{ok:true}; },
-        async resendVerification(data) { validateAccountForm('forgot',data);return mode==='api'?ack(await request('/auth/resend-verification',{method:'POST',body:{email:data.email.trim()}})):{ok:true}; },
-        async reset(data) { validateAccountForm('reset',data); if (!data.token) throw new Error('Liên kết đặt lại mật khẩu thiếu mã xác nhận.'); return mode==='api'?ack(await request('/auth/reset-password',{method:'POST',body:{token:data.token,password:data.password}})):(data.token==='demo-reset'?{ok:true}:Promise.reject(new Error('Liên kết minh họa không hợp lệ hoặc đã hết hạn.'))); },
-        async verify(token) { if (!token) throw new Error('Liên kết xác minh thiếu mã xác nhận.'); return mode==='api'?ack(await request('/auth/verify-email',{method:'POST',body:{token}})):(token==='demo-verify'?{ok:true}:Promise.reject(new Error('Liên kết minh họa không hợp lệ hoặc đã hết hạn.'))); },
+        async forgot(data) {
+            validateAccountForm('forgot', data);
+            const body = {email: data.email.trim()};
+            if (spring) {
+                await refreshCsrf();
+                await request('/auth/password-reset/request', {method: 'POST', body});
+                return {ok: true};
+            }
+            return mode === 'api' ? ack(await request('/auth/forgot-password', {method: 'POST', body})) : {ok: true};
+        },
+        async resendVerification(data) {
+            if (spring) {
+                await refreshCsrf();
+                await request('/auth/email-verification/request', {method: 'POST', allowEmpty: true});
+                return {ok: true};
+            }
+            validateAccountForm('forgot', data);
+            return mode === 'api' ? ack(await request('/auth/resend-verification', {method: 'POST', body: {email: data.email.trim()}})) : {ok: true};
+        },
+        async reset(data) {
+            validateAccountForm('reset', data);
+            if (!data.token) throw new Error('Liên kết đặt lại mật khẩu thiếu mã xác nhận.');
+            const body = {token: data.token, password: data.password};
+            if (spring) {
+                await refreshCsrf();
+                await request('/auth/password-reset/complete', {method: 'POST', body});
+                return {ok: true};
+            }
+            if (mode === 'api') return ack(await request('/auth/reset-password', {method: 'POST', body}));
+            if (data.token !== 'demo-reset') throw new Error('Liên kết minh họa không hợp lệ hoặc đã hết hạn.');
+            return {ok: true};
+        },
+        async verify(token) {
+            if (!token) throw new Error('Liên kết xác minh thiếu mã xác nhận.');
+            if (spring) {
+                await refreshCsrf();
+                await request('/auth/email-verification/complete', {method: 'POST', body: {token}});
+                return {ok: true};
+            }
+            if (mode === 'api') return ack(await request('/auth/verify-email', {method: 'POST', body: {token}}));
+            if (token !== 'demo-verify') throw new Error('Liên kết minh họa không hợp lệ hoặc đã hết hạn.');
+            return {ok: true};
+        },
         async logout() { if (mode==='api') { const value=await request('/auth/logout',{method:'POST',body:{}}); if (value!==null) ack(value); return; } const state=workspace.read();extensions(state).sessions=extensions(state).sessions.filter(row=>row.id!==state.activeSessionId);state.sessionId=null;state.activeSessionId=null;workspace.write(state); },
         async updateProfile(data) {
-            validateAccountForm('profile',data); const body={fullName:data.fullName.trim(),bio:data.bio.trim(),...(data.avatarUrl !== undefined ? {avatarUrl:data.avatarUrl.trim()} : {})};
+            validateAccountForm('profile',data); const body={fullName:data.fullName.trim(),bio:(data.bio || '').trim(),...(data.avatarUrl !== undefined ? {avatarUrl:data.avatarUrl.trim()} : {})};
+            if (spring) {
+                const value = await request('/users/me', {method: 'PUT', body: {fullName: body.fullName}});
+                return ownProfile({...value, locked: false});
+            }
             if (mode==='api') return ownProfile(await request('/me/profile',{method:'PATCH',body}));
             const state=workspace.read(); const user=sessionUser(state); Object.assign(user,body); workspace.write(state); return normalizeUser(user);
         },
@@ -97,8 +199,22 @@ export function createAccountRepository(config = {}, { storage, fetcher, workspa
             const state=workspace.read();const user=sessionUser(state);user.avatarUrl=`data:${file.type};base64,${btoa(binary)}`;workspace.write(state);return normalizeUser(user);
         },
         async changePassword(data) { validateAccountForm('password',data); return mode==='api'?ack(await request('/me/password',{method:'POST',body:{currentPassword:data.currentPassword,password:data.password}})):{ok:true}; },
-        async getSettings() { if (mode==='api') return normalizeSettings(await request('/me/settings')); const state=workspace.read(); const user=sessionUser(state); return normalizeSettings(state.settings[user.id] || defaultSettings()); },
-        async saveSettings(data) { const value=normalizeSettings(data); if (mode==='api') return normalizeSettings(await request('/me/settings',{method:'PUT',body:value})); const state=workspace.read(); const user=sessionUser(state); state.settings[user.id]=value; workspace.write(state); return value; },
+        async getSettings() {
+            if (spring) {
+                try { return normalizeSettings(JSON.parse(storage?.getItem(settingsKey()))); }
+                catch { return defaultSettings(); }
+            }
+            if (mode==='api') return normalizeSettings(await request('/me/settings')); const state=workspace.read(); const user=sessionUser(state); return normalizeSettings(state.settings[user.id] || defaultSettings());
+        },
+        async saveSettings(data) {
+            const value = normalizeSettings(data);
+            if (spring) {
+                if (!storage) throw new Error('Trình duyệt chưa cho phép lưu cài đặt trên thiết bị.');
+                storage.setItem(settingsKey(), JSON.stringify(value));
+                return value;
+            }
+            if (mode==='api') return normalizeSettings(await request('/me/settings',{method:'PUT',body:value})); const state=workspace.read(); const user=sessionUser(state); state.settings[user.id]=value; workspace.write(state); return value;
+        },
         async useDemoIdentity(id) { if (mode!=='demo') throw new Error('Chỉ đổi vai trò trong bản xem trước.'); const state=workspace.read(); if (!['demo-user','demo-artist','demo-admin'].includes(id)) throw new Error('Tài khoản minh họa không hợp lệ.'); state.sessionId=id;state.activeSessionId=`session-${id}`;extensions(state);workspace.write(state); return this.getSession(); }
     };
 }

@@ -14,14 +14,16 @@ npm run dev
 - Người nghe: http://127.0.0.1:5173/
 - Quản trị: http://127.0.0.1:5173/admin/
 
-Mặc định là **demo**: dữ liệu lưu trong trình duyệt, chưa kết nối backend.
-Trang nghe nhạc mở sẵn tài khoản Minh Anh. Vào `/#settings` để đổi vai trò Người nghe / Nghệ sĩ.
-Admin đăng nhập bằng `admin@example.test`, mật khẩu minh họa bất kỳ từ 8 ký tự.
-Nhấn **Tạo dữ liệu minh họa** trong tổng quan admin để có nội dung chờ duyệt.
-Phiên đăng nhập người nghe và admin độc lập, dùng chung dữ liệu nghiệp vụ demo trên cùng origin.
+Mặc định Vite chuyển tiếp `/api` đến [Sonora Backend trên Render](https://sonora-backend-0vtr.onrender.com).
+Danh mục bài hát, phát nhạc, đăng nhập, đăng ký, tên hiển thị, yêu thích và playlist riêng tư dùng API Spring.
+API Spring được mô tả trong [hợp đồng đầy đủ](docs/sonora-api-contract.md) và [OpenAPI JSON](docs/sonora.openapi.json).
+Chế độ Spring dùng API cho lịch sử nghe, gợi ý, thông báo, thống kê, upload, hồ sơ nghệ sĩ, album/EP, duyệt hồ sơ và xử lý email gửi thất bại.
+Cài đặt nghe nhạc, tìm kiếm gần đây và trạng thái đã đọc thông báo được lưu trên thiết bị.
+Kiểm duyệt bài hát và khóa người dùng dùng trang quản trị Spring. Các luồng cộng đồng, báo cáo, khiếu nại và quản lý phiên của fixture cần API bổ sung.
 
-Demo không xác thực mật khẩu, gửi email, upload tệp lên server hay thực hiện thanh toán thật.
-Ảnh, font và thư viện icon hiện tải từ các dịch vụ bên ngoài; âm thanh demo phụ thuộc URL mẫu.
+Đặt `VITE_DATA_MODE=demo` trong `.env.local` để dùng dữ liệu minh họa lưu trong trình duyệt.
+Trang nghe nhạc mở sẵn tài khoản Minh Anh. Vào `/#settings` để đổi vai trò Người nghe / Nghệ sĩ.
+Admin demo dùng `admin@example.test` và mật khẩu minh họa bất kỳ từ 8 ký tự.
 
 ## Kiểm tra và build
 
@@ -31,15 +33,19 @@ npm run build
 npm run preview
 ```
 
-Build tạo `dist/` dùng được trên static hosting: `/index.html` cho người nghe,
+Build tạo `dist/` với `/index.html` cho người nghe và
 `/admin/index.html` cho quản trị. Preview: http://127.0.0.1:4173/.
 Điều hướng dùng hash (`/#library`, `/admin/#admin/songs`) nên reload route không cần Spring controller.
 
-## Chờ tích hợp backend
+## Cấu hình API
 
-Giữ `VITE_DATA_MODE=demo` trong giai đoạn phát triển frontend. `.env.example` là cấu hình mẫu.
-Chỉ chuyển sang `api` sau khi API đã được đối chiếu với [hợp đồng frontend](docs/architecture/frontend-api-contract.md).
-Không có cơ chế tự chuyển sang dữ liệu demo khi API lỗi.
+Khi triển khai `dist/`, cấu hình reverse proxy cùng origin cho `/api/`, `/oauth2/` và `/login/oauth2/` để giữ cookie phiên và CSRF.
+Chuyển tiếp public host và scheme qua header `Forwarded`, đăng ký `<frontend-origin>/login/oauth2/code/google` trong Google Cloud và đặt `GOOGLE_SUCCESS_URL=<frontend-origin>/#account` trên backend.
+
+Bản dev và preview ánh xạ `/premium?orderRef=…` sang `/#payment-result/…`.
+Khi deploy riêng, cấu hình VNPay trả về endpoint backend qua origin frontend và chuyển hướng phản hồi `303` của endpoint đó về màn hình kết quả frontend với cùng `orderRef`.
+Nếu VNPay vẫn trả về origin Render, trang kết quả của backend tiếp tục xử lý lượt quay về. Frontend có thể tra lại đơn trong lịch sử giao dịch.
+Proxy trong Vite chỉ phục vụ dev và preview. Các biến `VITE_*` là cấu hình công khai.
 
 Có thể kiểm tra chế độ HTTP với fixture độc lập trong repo này:
 
@@ -53,13 +59,11 @@ Copy `.env.example` thành `.env.local`, đặt:
 ```dotenv
 VITE_DATA_MODE=api
 VITE_API_BASE=/api
+VITE_API_CONTRACT=fixture
 API_PROXY_TARGET=http://127.0.0.1:8771
 ```
 
-Sau đó khởi động lại `npm run dev`. Proxy chỉ hoạt động ở dev server.
-Khi triển khai API thật cần reverse proxy cùng origin cho `/api`; cookie, CSRF, DTO và
-quy tắc nghiệp vụ phải thống nhất với backend. Các biến `VITE_*` là cấu hình công khai, không chứa secret.
-Xóa `.env.local` hoặc đặt lại `VITE_DATA_MODE=demo` để quay về demo.
+Sau đó khởi động lại `npm run dev`. Xóa `.env.local` để quay về backend Render mặc định.
 
 ## Cấu trúc
 

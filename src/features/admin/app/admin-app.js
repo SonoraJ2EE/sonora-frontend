@@ -49,8 +49,9 @@ if (config.mode === 'demo') {
     $('#admin-demo-help').hidden = false;
     $('#admin-email').value = 'admin@example.test';
 }
+const defaultDestination = repository.spring ? 'admin/applications' : 'admin/overview';
 const navigate = destination => {
-    const safe = routes.has(destination.split('/')[0]) ? destination : 'admin/overview';
+    const safe = routes.has(destination.split('/')[0]) ? destination : defaultDestination;
     if (location.hash === `#${safe}`) renderRoute();
     else location.hash = safe;
 };
@@ -70,9 +71,9 @@ async function renderRoute(focus = true) {
     try { parts = location.hash.slice(1).split('/').map(decodeURIComponent); }
     catch { parts = []; }
     let [route, id = ''] = parts;
-    if (!routes.has(route) || parts.length > 2) {
-        route = 'admin'; id = 'overview';
-        history.replaceState(null, '', `${location.pathname}#admin/overview`);
+    if (!routes.has(route) || parts.length > 2 || (repository.spring && !['admin/applications','admin-application'].includes(route === 'admin' ? `admin/${id}` : route))) {
+        [route, id] = defaultDestination.split('/');
+        history.replaceState(null, '', `${location.pathname}#${defaultDestination}`);
     }
     const token = ++routeGeneration;
     views.forEach(view => { view.hidden = view.dataset.view !== route; });
@@ -88,7 +89,7 @@ async function renderRoute(focus = true) {
 
 async function acceptSession(value) {
     if (!value || value.role !== 'ADMIN') {
-        if (value) await account.logout();
+        if (value && !repository.spring) await account.logout();
         showLogin(value ? 'Tài khoản này chưa được cấp quyền quản trị.' : '');
         return;
     }

@@ -5,6 +5,33 @@ const memory = () => { const data = new Map(); return { getItem: key => data.get
 const json = (body, status = 200) => new Response(JSON.stringify(body), {status, headers:{'content-type':'application/json'}});
 const order = (status = 'PENDING') => ({id:'order-1',planId:'premium-month',planName:'Premium',amount:29000,currency:'VND',status,createdAt:new Date().toISOString()});
 const active = () => ({status:'ACTIVE',planId:'premium-month',planName:'Premium',expiresAt:new Date(Date.now()+86400000).toISOString(),autoRenew:false,playlistLimit:null});
+test('Spring checkout uses a plan code and maps direct order DTOs throughout', async () => {
+    const payload = {
+        orderRef: 'spring-order', planId: 2, amountVnd: 49000, currency: 'VND', status: 'PENDING',
+        createdAt: '2026-12-01T12:00:00Z', provider: 'VNPAY', checkoutMethod: 'GET',
+        paymentUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?signed=value'
+    };
+    const repo = createPremiumRepository({mode: 'api', apiContract: 'spring', csrfToken: 'test-csrf'}, {
+        fetcher: async (url, request) => {
+            if (url === '/api/payments/create') {
+                assert.equal(request.method, 'POST');
+                assert.deepEqual(JSON.parse(request.body), {planCode: 'PREMIUM_MONTHLY'});
+                assert.equal(request.headers['Idempotency-Key'], 'request-key');
+                assert.equal(request.headers['X-CSRF-TOKEN'], 'test-csrf');
+                return json(payload, 201);
+            }
+            if (url === '/api/payments') return json([{...payload, status: 'CANCELED', provider: 'SEPAY'}]);
+            assert.equal(url, '/api/payments/spring-order');
+            return json({...payload, status: 'SUCCESS'});
+        }
+    });
+    const checkout = await repo.createCheckout('2', 'request-key', 'PREMIUM_MONTHLY');
+    assert.equal(checkout.paymentUrl, payload.paymentUrl);
+    assert.equal(checkout.order.id, 'spring-order');
+    assert.equal(checkout.order.amount, 49000);
+    assert.equal((await repo.getOrders())[0].status, 'CANCELLED');
+    assert.equal(verifiedPaymentState(await repo.getOrder('spring-order'), null, true), 'SUCCESS');
+});
 test('demo checkout is pending and replaying the same request does not duplicate orders', async()=>{
     const repo=createPremiumRepository({}, {storage:memory()});
     const a=await repo.createCheckout('premium-month','request-1'); const b=await repo.createCheckout('premium-month','request-1');

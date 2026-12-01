@@ -2,6 +2,7 @@ import {escapeHtml as e,icon,formatDate} from '../../shared/ui/format.js';
 const types={SYSTEM:'Hệ thống',MODERATION:'Xét duyệt',SUBSCRIPTION:'Gói dịch vụ',SOCIAL:'Kết nối',ALBUM:'Album mới'};
 export function createNotificationsFeature({repository,getUser,requireUser,navigate,showToast}) {
     let generation=0,rows=[],error='',filter='all',kind='',active=false,lastRefresh=0,refreshing=null;
+    let stream;
     const badge=()=>{const count=rows.filter(item=>!item.readAt).length;document.querySelectorAll('[data-notification-count]').forEach(node=>{node.textContent=count>99?'99+':String(count);node.hidden=!count;});const link=document.querySelector('[data-notification-link]');if(link)link.setAttribute('aria-label',error?'Thông báo, chưa tải được dữ liệu':`Thông báo, ${count} chưa đọc`);};
     const root=()=>document.querySelector('[data-engagement-content="notifications"]');
     function render(){if(!active)return;
@@ -20,5 +21,28 @@ export function createNotificationsFeature({repository,getUser,requireUser,navig
         try{if(action==='read-all'){const saved=await repository.readAll();if(token!==generation)return;rows=saved;}else{const old=rows.find(row=>row.id===button.dataset.id);if(!old)throw new Error('Thông báo đã thay đổi. Làm mới để cập nhật.');const saved=await repository.readNotification(old.id);if(token!==generation)return;rows=rows.map(row=>row.id===saved.id?saved:row);if(action==='open'&&saved.target){badge();navigate(saved.target);return;}}if(token===generation){badge();render();}}
         catch(reason){showToast(reason.message);}finally{button.disabled=false;}
     });
-    return {refresh,enter(route){active=route==='notifications';if(active){if(!requireUser('notifications'))return;root().innerHTML='<p role="status">Đang tải thông báo…</p>';refresh(true);}else refresh();},invalidate(){generation++;rows=[];error='';badge();root().innerHTML='';}};
+    return {
+        refresh,
+        async enter(route) {
+            active = route === 'notifications';
+            if (active) {
+                if (!requireUser('notifications')) return;
+                root().innerHTML = '<p role="status">Đang tải thông báo…</p>';
+            }
+            const token = generation;
+            await refresh(active);
+            if (token === generation && getUser() && !error && !stream) {
+                stream = repository.watchNotifications?.(async () => {
+                    if (refreshing) await refreshing;
+                    if (token === generation) refresh(true);
+                });
+            }
+        },
+        invalidate() {
+            generation++;
+            stream?.close();
+            stream = null;
+            rows=[];error='';badge();root().innerHTML='';
+        }
+    };
 }
