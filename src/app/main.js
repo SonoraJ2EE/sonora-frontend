@@ -88,7 +88,58 @@ import { createSecurityFeature } from '../features/account/security.js';
     const bootErrors = [];
     const accountRepository = createAccountRepository(runtimeConfig, { storage });
     let user = null;
-    try { user = await accountRepository.getSession(); } catch (error) { bootErrors.push(error.message); }
+    const setPlanLabel = (text) => {
+        $$('[data-plan-label]').forEach((label) => {
+            label.textContent = text;
+            label.hidden = !text;
+        });
+    };
+    const updateProfile = (value) => {
+        user = value;
+        $('#home-title').textContent = user ? `Chào ${user.fullName}, nghe gì hôm nay?` : 'Nghe một chút, tìm một khoảng riêng.';
+        $('.profile-mini strong').textContent = user?.fullName || 'Khách nghe nhạc';
+        $('.avatar-button').setAttribute('aria-label', user ? `Tài khoản ${user.fullName}` : 'Đăng nhập hoặc đăng ký');
+        const avatarUrl = user?.avatarUrl;
+        const initials = (user?.fullName || '?').split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+        $$('.profile-mini > img, .avatar-button > img').forEach((image) => {
+            if (avatarUrl) image.src = avatarUrl;
+            else image.removeAttribute('src');
+            image.hidden = !avatarUrl;
+            const fallback = image.nextElementSibling;
+            fallback.hidden = Boolean(avatarUrl);
+            fallback.textContent = initials;
+        });
+        $('#account-title').textContent = user ? `Chào ${user.fullName}.` : 'Giữ một khoảng riêng cho bạn.';
+        const links = user ? [['profile','Hồ sơ','user-round'],['settings','Cài đặt','settings-2'],['subscription','Gói đang dùng và giao dịch','badge-check'],['premium','So sánh quyền lợi','sparkles'],['history','Lịch sử nghe','history'],[user.role === 'USER' ? 'artist-application' : 'artist-studio',user.role === 'USER' ? 'Đăng ký nghệ sĩ' : 'Không gian nghệ sĩ','mic-2']] : [['login','Đăng nhập','log-in'],['register','Tạo tài khoản','user-plus'],['premium','So sánh quyền lợi','sparkles']];
+        if (user?.role === 'USER' && runtimeConfig.apiContract === 'spring' && runtimeConfig.mode === 'api') links.push(['artist-studio','Bài hát của tôi','music-2']);
+        if (user) {
+            links.splice(1,0,[`user/${user.id}`,'Hồ sơ công khai','contact-round'],['notifications','Thông báo','bell'],['onboarding','Gu âm nhạc','sliders-horizontal'],['account-security','Email và thiết bị','shield'],['following','Người đang theo dõi','user-round-check'],['reports','Báo cáo của tôi','flag']);
+            if (['ARTIST','ADMIN'].includes(user.role)) links.push(['artist-albums','Quản lý album','disc-3'],['appeals','Khiếu nại bài đăng','message-square']);
+        }
+        $('#account-modal .account-links').innerHTML = links.map(([route,label,glyph]) => `<a class="nav-link" href="#${route}" data-view-link="${route}"><i data-lucide="${glyph}" aria-hidden="true"></i>${label}</a>`).join('') + (user ? '<button class="nav-link" data-account-action="logout" type="button"><i data-lucide="log-out" aria-hidden="true"></i>Đăng xuất</button>' : '');
+        if (user?.role === 'ARTIST') {
+            setPlanLabel('ARTIST · Premium miễn phí');
+            const entry = $('.premium-entry');
+            if (entry) {
+                entry.href = '#subscription'; entry.dataset.viewLink = 'subscription';
+                entry.querySelector('[data-premium-entry-label]').textContent = 'Quyền lợi Artist của bạn';
+            }
+        }
+        if (!user) {
+            setPlanLabel('Chưa đăng nhập');
+            const entry = $('.premium-entry');
+            entry.href = '#premium';
+            entry.dataset.viewLink = 'premium';
+            entry.querySelector('[data-premium-entry-label]').textContent = 'Nâng cấp Premium';
+        }
+        icons();
+    };
+    try {
+        updateProfile(await accountRepository.getSession());
+    } catch (error) {
+        bootErrors.push(error.message);
+        $('#account-title').textContent = 'Chưa xác minh được phiên';
+    }
     runtimeConfig.userId = user?.id;
     const repository = createSonoraRepository(runtimeConfig, { storage });
     let catalog = { tracks: [], artists: [], albums: [], collections: [] };
@@ -122,37 +173,6 @@ import { createSecurityFeature } from '../features/account/security.js';
     let sessionStore;
     try { sessionStore = window.sessionStorage; } catch { /* Retain in-memory checkout identity. */ }
     let listeningSettings = defaultSettings();
-    const updateProfile = (value) => {
-        user = value;
-        $('#home-title').textContent = user ? `Chào ${user.fullName}, nghe gì hôm nay?` : 'Nghe một chút, tìm một khoảng riêng.';
-        $('.profile-mini strong').textContent = user?.fullName || 'Khách nghe nhạc';
-        $('.avatar-button').setAttribute('aria-label', user ? `Tài khoản ${user.fullName}` : 'Đăng nhập hoặc đăng ký');
-        $$('.profile-mini > img, .avatar-button > img').forEach((image) => {
-            image.hidden = !user?.avatarUrl;
-            if (user?.avatarUrl) image.src = user.avatarUrl;
-            let fallback = image.parentElement.querySelector('.avatar-fallback');
-            if (!fallback) { fallback = document.createElement('span'); fallback.className = 'avatar-fallback'; fallback.setAttribute('aria-hidden', 'true'); image.after(fallback); }
-            fallback.hidden = Boolean(user?.avatarUrl); fallback.textContent = (user?.fullName || '?').split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
-        });
-        $('#account-title').textContent = user ? `Chào ${user.fullName}.` : 'Giữ một khoảng riêng cho bạn.';
-        const links = user ? [['profile','Hồ sơ','user-round'],['settings','Cài đặt','settings-2'],['subscription','Gói đang dùng và giao dịch','badge-check'],['premium','So sánh quyền lợi','sparkles'],['history','Lịch sử nghe','history'],[user.role === 'USER' ? 'artist-application' : 'artist-studio',user.role === 'USER' ? 'Đăng ký nghệ sĩ' : 'Không gian nghệ sĩ','mic-2']] : [['login','Đăng nhập','log-in'],['register','Tạo tài khoản','user-plus'],['premium','So sánh quyền lợi','sparkles']];
-        if (user?.role === 'USER' && runtimeConfig.apiContract === 'spring' && runtimeConfig.mode === 'api') links.push(['artist-studio','Bài hát của tôi','music-2']);
-        if (user) {
-            links.splice(1,0,[`user/${user.id}`,'Hồ sơ công khai','contact-round'],['notifications','Thông báo','bell'],['onboarding','Gu âm nhạc','sliders-horizontal'],['account-security','Email và thiết bị','shield'],['following','Người đang theo dõi','user-round-check'],['reports','Báo cáo của tôi','flag']);
-            if (['ARTIST','ADMIN'].includes(user.role)) links.push(['artist-albums','Quản lý album','disc-3'],['appeals','Khiếu nại bài đăng','message-square']);
-        }
-        $('#account-modal .account-links').innerHTML = links.map(([route,label,glyph]) => `<a class="nav-link" href="#${route}" data-view-link="${route}"><i data-lucide="${glyph}" aria-hidden="true"></i>${label}</a>`).join('') + (user ? '<button class="nav-link" data-account-action="logout" type="button"><i data-lucide="log-out" aria-hidden="true"></i>Đăng xuất</button>' : '');
-        if (user?.role === 'ARTIST') {
-            $$('[data-plan-label]').forEach(node => node.textContent = 'ARTIST · Premium miễn phí');
-            const entry = $('.premium-entry');
-            if (entry) {
-                entry.href = '#subscription'; entry.dataset.viewLink = 'subscription';
-                entry.querySelector('[data-premium-entry-label]').textContent = 'Quyền lợi Artist của bạn';
-            }
-        }
-        if (!user) $$('[data-plan-label]').forEach(node => node.textContent = 'Chưa đăng nhập');
-        icons();
-    };
     const applySettings = (settings) => {
         listeningSettings = settings;
         document.body.classList.toggle('reduced-motion', settings.reducedMotion);
@@ -184,7 +204,7 @@ import { createSecurityFeature } from '../features/account/security.js';
         navigate: (destination) => navigate(destination), showToast,
         onSubscriptionChanged(value, demo) {
             if (!user) return;
-            $$('[data-plan-label]').forEach((label) => { label.textContent = user.role === 'ARTIST' || value.tier === 'ARTIST' ? 'ARTIST · Premium miễn phí' : value.status === 'ACTIVE' ? (demo ? 'Premium · minh họa' : value.planName) : 'Gói miễn phí'; });
+            setPlanLabel(user.role === 'ARTIST' || value.tier === 'ARTIST' ? 'ARTIST · Premium miễn phí' : value.status === 'ACTIVE' ? (demo ? 'Premium · minh họa' : value.planName) : 'Gói miễn phí');
             const entry = $('.premium-entry');
             if (entry) {
                 const artist = user.role === 'ARTIST' || value.tier === 'ARTIST';
@@ -769,7 +789,6 @@ import { createSecurityFeature } from '../features/account/security.js';
     } else if (location.hash === '#account') {
         history.replaceState(null, '', user ? `#${account.destination('profile')}` : '#login');
     }
-    updateProfile(user);
     renderGrids(); renderSearch(); refreshLibrary(); setView(false);
     const recommendations = document.createElement('section');
     recommendations.className = 'section-block';
