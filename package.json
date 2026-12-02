@@ -10,7 +10,11 @@
     "preview": "vite preview --host 127.0.0.1",
     "check": "node tools/check.mjs",
     "test": "node tools/check.mjs",
+    "test:browser": "node --test tools/account-session.browser.mjs",
     "fixture": "node tools/workflow_fixture.mjs"
   },
-  "devDependencies": { "vite": "8.4.0" }
+  "devDependencies": {
+    "playwright": "^1.59.1",
+    "vite": "8.4.0"
+  }
 }
