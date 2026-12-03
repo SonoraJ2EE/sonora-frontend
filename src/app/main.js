@@ -88,6 +88,7 @@ import { createSecurityFeature } from '../features/account/security.js';
     const bootErrors = [];
     const accountRepository = createAccountRepository(runtimeConfig, { storage });
     let user = null;
+    let sessionVerified = false;
     const setPlanLabel = (text) => {
         $$('[data-plan-label]').forEach((label) => {
             label.textContent = text;
@@ -136,6 +137,7 @@ import { createSecurityFeature } from '../features/account/security.js';
     };
     try {
         updateProfile(await accountRepository.getSession());
+        sessionVerified = true;
     } catch (error) {
         bootErrors.push(error.message);
         $('#account-title').textContent = 'Chưa xác minh được phiên';
@@ -491,6 +493,12 @@ import { createSecurityFeature } from '../features/account/security.js';
     const setView = (focus = true) => {
         let parts;
         try { parts = location.hash.slice(1).split('/').map(decodeURIComponent); } catch { parts = ['not-found']; }
+        if (parts.length === 1 && parts[0] === 'account') {
+            if (!sessionVerified) return;
+            const destination = user ? account.destination('profile') : 'login';
+            history.replaceState(history.state, '', `#${destination}`);
+            parts = destination.split('/');
+        }
         const [name = 'home', id] = parts;
         if (name === 'admin' || name.startsWith('admin-') || name === 'moderation-cases') {
             const destination = name === 'moderation-cases' ? `admin/${id === 'appeals' ? 'appeals' : 'reports'}` : parts.map(encodeURIComponent).join('/');
@@ -786,8 +794,6 @@ import { createSecurityFeature } from '../features/account/security.js';
     const returnedOrder = returnParams.get('orderRef') || returnParams.get('orderId');
     if (/^[a-zA-Z0-9_-]{1,100}$/.test(returnedOrder || '') && (!location.hash || location.hash === '#payment-result')) {
         history.replaceState(null, '', `${location.pathname}#payment-result/${returnedOrder}`);
-    } else if (location.hash === '#account') {
-        history.replaceState(null, '', user ? `#${account.destination('profile')}` : '#login');
     }
     renderGrids(); renderSearch(); refreshLibrary(); setView(false);
     const recommendations = document.createElement('section');
