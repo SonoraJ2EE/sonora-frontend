@@ -114,11 +114,17 @@ export function createSonoraRepository(config = {}, { storage, fetcher, catalogS
     const springPlaylist = (playlist, songs = []) => ({
         id: playlist.id, title: playlist.name, description: playlist.description, tracks: songs.map(song => song.songId)
     });
+    const engagementPath = '/me/library/engagement';
     const readSpringLibrary = async () => {
-        const [favorites, playlists] = await Promise.all([request('/favorites'), request('/playlists')]);
+        const [favorites, playlists, engagement] = await Promise.all([
+            request('/favorites'), request('/playlists'), request(engagementPath)
+        ]);
+        if (!Array.isArray(engagement?.savedAlbums) || !Array.isArray(engagement?.followedArtists)) {
+            throw new Error('Máy chủ trả về thư viện không hợp lệ.');
+        }
         const lists = await Promise.all(playlists.map(async playlist =>
             springPlaylist(playlist, await request(`/playlists/${encodeURIComponent(playlist.id)}/songs`))));
-        return normalizeLibrary({likes: favorites.map(favorite => favorite.songId), playlists: lists}, catalog);
+        return normalizeLibrary({...engagement, likes: favorites.map(favorite => favorite.songId), playlists: lists}, catalog);
     };
     return {
         mode, spring,
@@ -149,14 +155,22 @@ export function createSonoraRepository(config = {}, { storage, fetcher, catalogS
             requireCatalog(); const normalized = normalizeLibrary(value, catalog);
             if (spring) {
                 const current = previous || await readSpringLibrary();
-                if (normalized.saved.length || normalized.savedAlbums.length || normalized.followedArtists.length) {
-                    throw new ApiError('Máy chủ hiện chỉ hỗ trợ lưu bài hát yêu thích.', 422);
+                if (normalized.saved.length) {
+                    throw new ApiError('Máy chủ chưa hỗ trợ lưu bộ sưu tập Sonora.', 422);
                 }
-                const changes = [
-                    ...normalized.likes.filter(id => !current.likes.includes(id)).map(id => [id, 'POST']),
-                    ...current.likes.filter(id => !normalized.likes.includes(id)).map(id => [id, 'DELETE'])
-                ];
-                for (const [id, method] of changes) await request(`/favorites/${encodeURIComponent(id)}`, {method});
+                for (const [key, path, add] of [
+                    ['likes', '/favorites', 'POST'],
+                    ['savedAlbums', `${engagementPath}/albums`, 'PUT'],
+                    ['followedArtists', `${engagementPath}/artists`, 'PUT']
+                ]) {
+                    const entries = current[key] || [];
+                    for (const id of normalized[key].filter(id => !entries.includes(id))) {
+                        await request(`${path}/${encodeURIComponent(id)}`, {method: add});
+                    }
+                    for (const id of entries.filter(id => !normalized[key].includes(id))) {
+                        await request(`${path}/${encodeURIComponent(id)}`, {method: 'DELETE'});
+                    }
+                }
                 return readSpringLibrary();
             }
             if (mode === 'api') {

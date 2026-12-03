@@ -18,7 +18,18 @@ export function createSecurityRepository(config={}, {storage,fetcher,workspace=c
         async revokeOthers() {if(mode==='api'){const value=sessionResult(await request('/me/sessions/revoke-others',{method:'POST',body:{}}));if(value.currentSessionRevoked||value.sessions.some(row=>!row.current))throw new Error('Máy chủ chưa xác nhận giữ phiên hiện tại và thu hồi các phiên khác.');return value;}
             const state=workspace.read();const user=actor(state);const data=extensions(state);data.sessions=data.sessions.filter(row=>row.userId!==user.id||row.id===state.activeSessionId);workspace.write(state);return {sessions:sessions(state),currentSessionRevoked:false};
         },
-        async pendingEmail(){if(mode==='api'){const value=await request('/me/email-change');return value===null?null:normalizeEmailChange(value);}const state=workspace.read();const user=actor(state);const row=extensions(state).emailChanges.filter(item=>item.userId===user.id&&item.status==='PENDING').at(-1);return row?normalizeEmailChange(row):null;},
+        async pendingEmail(){
+            if(mode==='api'){
+                try {
+                    const value=await request('/me/email-change');
+                    return value===null?null:normalizeEmailChange(value);
+                } catch(error) {
+                    if(config.apiContract==='spring'&&error.status===404)return null;
+                    throw error;
+                }
+            }
+            const state=workspace.read();const user=actor(state);const row=extensions(state).emailChanges.filter(item=>item.userId===user.id&&item.status==='PENDING').at(-1);return row?normalizeEmailChange(row):null;
+        },
         async changeEmail(draft,requestId) {
             id(requestId);const email=text(draft.email,254);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!draft.currentPassword||draft.currentPassword.length>128)throw new Error('Nhập email mới hợp lệ và mật khẩu hiện tại.');
             if(mode==='api'){const value=normalizeEmailChange(await request('/me/email-change',{method:'POST',body:{email,currentPassword:draft.currentPassword},headers:{'Idempotency-Key':requestId}}));if(value.status!=='PENDING'||value.email.toLowerCase()!==email.toLowerCase())throw new Error('Máy chủ chưa xác nhận yêu cầu đổi email.');return value;}

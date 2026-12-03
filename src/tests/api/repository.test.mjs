@@ -11,6 +11,7 @@ test('Spring song DTOs support singles and same-origin playback', async () => {
         '/api/artists/1': {stageName: 'Artist'},
         '/api/artists/1/releases?page=0&size=50': [],
         '/api/favorites': [{songId: 3}],
+        '/api/me/library/engagement': {savedAlbums: [], followedArtists: []},
         '/api/playlists': [{id: 4, name: 'Playlist'}],
         '/api/playlists/4/songs': [{songId: 3}]
     };
@@ -56,6 +57,44 @@ test('Spring playlist retries reuse a playlist created before an add-song failur
     assert.equal(creates, 1);
     assert.equal(result.playlistId, '4');
     assert.deepEqual(result.library.playlists[0].tracks, ['3']);
+});
+test('Spring reads and updates followed artists and saved albums through the signed-in library', async () => {
+    const path = '/api/me/library/engagement';
+    const state = {followedArtists: [], savedAlbums: []};
+    const writes = [];
+    const routes = {
+        '/api/songs': [{id: 3, uploaderId: 1, title: 'Track'}],
+        '/api/artists/1': {stageName: 'Artist'},
+        '/api/artists/1/releases?page=0&size=50': [{release: {id: 2, userId: 1, title: 'Album'}, songs: [{id: 3}]}],
+        '/api/favorites': [],
+        '/api/playlists': []
+    };
+    const connect = () => createSonoraRepository({mode: 'api', apiContract: 'spring', csrfToken: 'fixture-csrf'}, {
+        fetcher: async (url, {method, headers}) => {
+            if (url === path) return json(state);
+            if (Object.hasOwn(routes, url)) return json(routes[url]);
+            assert.ok([path + '/albums/2', path + '/artists/1'].includes(url));
+            assert.equal(headers['X-CSRF-TOKEN'], 'fixture-csrf');
+            writes.push([method, url]);
+            if (url.endsWith('/albums/2')) state.savedAlbums = method === 'PUT' ? [2] : [];
+            else state.followedArtists = method === 'PUT' ? [1] : [];
+            return new Response(null, {status: 204});
+        }
+    });
+    const first = connect();
+    await first.getCatalog();
+    const empty = await first.getLibrary();
+    await first.saveLibrary({...empty, followedArtists: ['1'], savedAlbums: ['2']}, empty);
+    const second = connect();
+    await second.getCatalog();
+    const saved = await second.getLibrary();
+    assert.deepEqual(saved.followedArtists, ['1']);
+    assert.deepEqual(saved.savedAlbums, ['2']);
+    assert.deepEqual(await second.saveLibrary(empty, saved), empty);
+    assert.deepEqual(writes, [
+        ['PUT', path + '/albums/2'], ['PUT', path + '/artists/1'],
+        ['DELETE', path + '/albums/2'], ['DELETE', path + '/artists/1']
+    ]);
 });
 test('catalog validates relationships, rejects duplicate IDs and isolates fixtures', () => {
     const catalog = normalizeCatalog(demoCatalog);

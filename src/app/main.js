@@ -219,8 +219,11 @@ import { createSecurityFeature } from '../features/account/security.js';
     const persist = async () => {
         if (!libraryReady) { library = structuredClone(confirmedLibrary); showToast('Thư viện chưa tải xong. Tải lại dữ liệu trước khi thay đổi.'); return false; }
         saving = true;
+        const viewer = user?.id;
         try {
-            library = await repository.saveLibrary(library, confirmedLibrary);
+            const updated = await repository.saveLibrary(library, confirmedLibrary);
+            if (user?.id !== viewer) return false;
+            library = updated;
             confirmedLibrary = structuredClone(library);
             return true;
         } catch (error) {
@@ -379,7 +382,13 @@ import { createSecurityFeature } from '../features/account/security.js';
             const next = await repository.getCatalog();
             for (const key of ['tracks','artists','albums','collections']) catalog[key].splice(0,catalog[key].length,...next[key]);
             listeningTrackIds.splice(0,listeningTrackIds.length,...tracks.map(track=>track.id));
-            if (user) { library = await repository.getLibrary(); confirmedLibrary = structuredClone(library); libraryReady = true; }
+            if (user) {
+                const viewer = user.id;
+                const updated = await repository.getLibrary();
+                if (user?.id === viewer) {
+                    library = updated; confirmedLibrary = structuredClone(library); libraryReady = true;
+                }
+            }
             renderGrids(); refreshLibrary(); renderSearch();
         } catch (error) { showToast('Album đã cập nhật. Chưa tải lại được danh mục; làm mới trang để đồng bộ.'); }
     };
