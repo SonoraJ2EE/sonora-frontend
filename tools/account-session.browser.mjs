@@ -129,6 +129,8 @@ test('Spring callback and logout keep account identity neutral until the session
                     case '/api/favorites':
                     case '/api/playlists':
                         return route.fulfill({json: []});
+                    case '/api/me/library/engagement':
+                        return route.fulfill({json: {savedAlbums: [], followedArtists: []}});
                     case '/api/users/me':
                         return route.fulfill({json: identity});
                     case '/api/auth/google/status':
