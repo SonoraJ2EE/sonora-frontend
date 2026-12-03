@@ -167,6 +167,13 @@ test('Spring callback and logout keep account identity neutral until the session
             assert.deepEqual(documents, ['/login/oauth2/code/google', '/']);
             await expectRendersWithoutDemo(page, true);
 
+            await page.evaluate(() => { location.hash = 'home'; });
+            await page.locator('[data-view="home"]').waitFor();
+            await page.evaluate(() => { location.hash = 'account'; });
+            await page.waitForURL('**/#profile');
+            await email.waitFor();
+            assert.deepEqual(documents, ['/login/oauth2/code/google', '/']);
+
             await page.locator('.avatar-button').click();
             assert.equal(await page.locator('#account-title').textContent(), `Chào ${identity.fullName}.`);
             const guestRequest = page.waitForRequest('**/api/auth/me');
@@ -206,6 +213,17 @@ test('Spring callback and logout keep account identity neutral until the session
         assert.equal(await page.locator('.profile-mini strong').textContent(), 'Khách nghe nhạc');
         assert.deepEqual(documents, ['/']);
         await expectRendersWithoutDemo(page, false);
+
+        await page.evaluate(() => { location.hash = 'home'; });
+        await page.locator('[data-view="home"]').waitFor();
+        await page.evaluate(() => { location.hash = 'account'; });
+        await page.waitForURL('**/#login');
+        await page.locator('#login-form').waitFor();
+        await page.goBack();
+        await page.locator('[data-view="home"]').waitFor();
+        await page.goForward();
+        await page.locator('#login-form').waitFor();
+        assert.deepEqual(documents, ['/']);
     });
 });
 
