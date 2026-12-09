@@ -112,7 +112,7 @@ export function createAdminFeature({repository,studioRepository,engagementReposi
             else if(action==='lock'||action==='unlock')await repository.setLock(item.id,{locked:action==='lock',reason:data.reason,until:data.until?new Date(data.until).toISOString():null,version:item.version});
             else if(action==='reconcile')await repository.requestReconciliation(item.id,{reason:data.reason,version:item.version,requestId:current.requestId});
             else if(action==='resolve')await engagementRepository.resolveCase(item.id,{appeal:current.route==='admin-appeal',status:data.status,response:data.reason,version:item.version});
-            else if(current.route==='admin-song')await studioRepository.moderate(item.id,action,{note:data.reason,version:item.version});
+            else if(current.route==='admin-song')await studioRepository.moderate(item.id,action,{note:data.reason,version:item.version,updatedAt:item.updatedAt});
             else if(current.route==='admin-application')await studioRepository.reviewApplication(item.id,action,{note:data.reason,version:item.version});
             else throw new Error('Thao tác không còn phù hợp. Mở lại trang để kiểm tra.');
             if(token===generation){dialog.close();if(current.route==='admin-song'||current.route==='admin-appeal')await onCatalogChanged();if(token!==generation)return;await enter(route,key);showToast(action==='reconcile'?'Đã gửi yêu cầu kiểm tra; trạng thái thanh toán được giữ để chờ kết quả đối chiếu.':'Đã lưu thao tác quản trị và nhật ký.');}

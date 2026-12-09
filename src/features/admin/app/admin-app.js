@@ -49,7 +49,7 @@ if (config.mode === 'demo') {
     $('#admin-demo-help').hidden = false;
     $('#admin-email').value = 'admin@example.test';
 }
-const defaultDestination = repository.spring ? 'admin/applications' : 'admin/overview';
+const defaultDestination = 'admin/overview';
 const navigate = destination => {
     const safe = routes.has(destination.split('/')[0]) ? destination : defaultDestination;
     if (location.hash === `#${safe}`) renderRoute();
@@ -71,8 +71,8 @@ async function renderRoute(focus = true) {
     try { parts = location.hash.slice(1).split('/').map(decodeURIComponent); }
     catch { parts = []; }
     let [route, id = ''] = parts;
-    const springRoute = route === 'admin' ? ['applications', 'reports'].includes(id)
-        : ['admin-application', 'admin-report'].includes(route);
+    const springRoute = route === 'admin' ? ['overview', 'songs', 'applications', 'reports', 'appeals', 'billing', 'audit'].includes(id)
+        : ['admin-song', 'admin-application', 'admin-report', 'admin-appeal', 'admin-order', 'admin-audit'].includes(route);
     if (!routes.has(route) || parts.length > 2 || (repository.spring && !springRoute)) {
         [route, id] = defaultDestination.split('/');
         history.replaceState(null, '', `${location.pathname}#${defaultDestination}`);
