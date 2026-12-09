@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Sonora — không gian nghe nhạc của bạn.">
     <title>Sonora | Nghe theo cách của bạn</title>
+    <script src="/theme.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -38,6 +39,7 @@
         <header class="topbar">
             <button class="mobile-menu icon-button" type="button" data-action="open-sidebar" aria-controls="sidebar" aria-expanded="false" aria-label="Mở menu"><i data-lucide="menu" aria-hidden="true"></i></button>
             <form class="topbar-search" role="search" data-global-search><i data-lucide="search" aria-hidden="true"></i><label class="sr-only" for="global-search">Tìm bài hát hoặc nghệ sĩ</label><input id="global-search" type="search" placeholder="Bạn muốn nghe gì hôm nay?" autocomplete="off"><button class="icon-button" type="submit" aria-label="Tìm kiếm"><i data-lucide="arrow-right" aria-hidden="true"></i></button></form>
+            <button class="icon-button theme-toggle" type="button" data-theme-toggle aria-label="Chế độ tối" aria-pressed="true"><span class="theme-when-dark"><i data-lucide="sun" aria-hidden="true"></i></span><span class="theme-when-light"><i data-lucide="moon" aria-hidden="true"></i></span></button>
             <a class="icon-button notification-bell" href="#notifications" data-view-link="notifications" data-notification-link aria-label="Thông báo"><i data-lucide="bell" aria-hidden="true"></i><span data-notification-count class="notification-count" hidden>0</span></a>
             <button class="avatar-button" type="button" data-action="account" aria-label="Tài khoản"><img alt="" hidden><span class="avatar-fallback" aria-hidden="true">?</span></button>
         </header>

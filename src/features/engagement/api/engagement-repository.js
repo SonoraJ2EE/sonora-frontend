@@ -147,6 +147,15 @@ export function createEngagementRepository(config={}, {storage,fetcher,workspace
         async preferences() {if(mode==='api')return normalizePreferences(await request('/me/onboarding'),catalog);const state=workspace.read();const user=actor(state);return normalizePreferences(extensions(state).onboarding[user.id]||{completed:true,artistIds:[],genres:[],version:0},catalog);},
         async savePreferences(draft) {
             const value=normalizePreferences(draft,catalog);if(!value.completed || value.artistIds.length>20 || value.genres.length>genres.length)throw new Error('Chọn tối đa 20 nghệ sĩ hoặc bỏ qua để bắt đầu.');
+            if (spring) {
+                const result = await request('/me/onboarding', {method: 'PUT', body: value});
+                const preferences = normalizePreferences(result?.preferences, catalog);
+                if (!preferences.completed || preferences.version <= value.version || !Array.isArray(result?.followedArtists)) {
+                    throw new Error('Máy chủ chưa xác nhận gu âm nhạc và nghệ sĩ theo dõi.');
+                }
+                const {followedArtists} = normalizeLibrary(result, catalog);
+                return {preferences, library: {followedArtists}};
+            }
             if(mode==='api'){const result=await request('/me/onboarding',{method:'PUT',body:value});const preferences=normalizePreferences(result?.preferences,catalog);if(!preferences.completed || preferences.version<=value.version || !['likes','saved','playlists'].every(key=>Array.isArray(result?.library?.[key])))throw new Error('Máy chủ chưa xác nhận gu âm nhạc và thư viện.');return {preferences,library:normalizeLibrary(result.library,catalog)};}
             const state=workspace.read();const user=actor(state);const data=extensions(state);const previous=data.onboarding[user.id]||{version:0};if(previous.version!==value.version)throw new ApiError('Gu âm nhạc đã thay đổi. Làm mới trước khi lưu.',409);
             const key=`sonora.library.v2.${user.id}`;const old=read(storage,key) || (user.id==='demo-user'?read(storage,'sonora.library.v1'):null);const library=normalizeLibrary(old||{},catalog);library.followedArtists=[...new Set([...library.followedArtists,...value.artistIds])];
@@ -155,7 +164,7 @@ export function createEngagementRepository(config={}, {storage,fetcher,workspace
         async myCases(appeal=false) {if(mode==='api')return ownCases(await request(appeal?'/me/appeals':'/me/reports'),appeal);const state=workspace.read();const user=actor(state);return extensions(state)[appeal?'appeals':'reports'].filter(row=>row.userId===user.id).map(row=>normalizeCase(row,appeal));},
         async report(draft,requestId) {
             id(requestId);const body={targetType:draft.targetType,targetId:id(draft.targetId),reason:draft.reason,details:text(draft.details,2000)};if(!['SONG','ALBUM','PLAYLIST','USER'].includes(body.targetType) || !reportReasons[body.reason])throw new Error('Chọn loại nội dung và lý do báo cáo.');
-            if(mode==='api'){const result=normalizeCase(await request('/me/reports',{method:'POST',body,headers:{'Idempotency-Key':requestId}}));if(result.status!=='OPEN'||result.targetId!==body.targetId||result.targetType!==body.targetType)throw new Error('Máy chủ chưa xác nhận đúng báo cáo.');return result;}
+            if(mode==='api'){const result=normalizeCase(await request('/me/reports',{method:'POST',body,headers:{'Idempotency-Key':requestId}}));if(result.targetId!==body.targetId||result.targetType!==body.targetType)throw new Error('Máy chủ chưa xác nhận đúng báo cáo.');return result;}
             const state=workspace.read();const user=actor(state);const data=extensions(state);const existing=data.reports.find(row=>row.userId===user.id && row.requestId===requestId);if(existing){if(['targetType','targetId','reason','details'].some(key=>existing[key]!==body[key]))throw new ApiError('Mã yêu cầu đã được dùng cho một báo cáo khác.',409);return normalizeCase(existing);}
             if(data.reports.some(row=>row.userId===user.id&&row.targetId===body.targetId&&row.targetType===body.targetType&&row.status==='OPEN'))throw new ApiError('Bạn đã có báo cáo đang được xử lý cho nội dung này.',409);
             const row={...body,id:`report-${crypto.randomUUID()}`,userId:user.id,targetTitle:target(state,body.targetType,body.targetId),status:'OPEN',response:'',version:0,createdAt:now(),requestId};data.reports.unshift(row);workspace.write(state);return normalizeCase(row);

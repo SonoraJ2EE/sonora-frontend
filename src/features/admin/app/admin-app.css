@@ -15,6 +15,51 @@
     font-variant-numeric: tabular-nums;
 }
 * { box-sizing: border-box; }
+
+:root[data-theme=dark] {
+    color-scheme: dark;
+    --bg: #141a24;
+    --surface: #1c2533;
+    --surface-2: #263244;
+    --surface-3: #344259;
+    --ink: #edf2fb;
+    --muted: #aebdd2;
+    --line: #3a4860;
+    --cyan: #a3bfff;
+    --danger: #ff9fad;
+    --warning: #f6cd82;
+}
+
+:root[data-theme=dark] :is(.admin-login, .admin-app-header, .surface-panel, .admin-console-filter, .modal,
+        input:not([type=checkbox]), select, textarea) { background: var(--surface); }
+:root[data-theme=dark] :is(.login-intro, .button-outline, .admin-task:hover) { background: var(--surface-2); }
+:root[data-theme=dark] .button-outline { color: var(--ink); border-color: var(--line); }
+:root[data-theme=dark] :is(.admin-mark, .skip-link, .button-primary) { color: #141a24; }
+:root[data-theme=dark] .button-primary:hover { background: #c4d6ff; }
+:root[data-theme=dark] :is(.login-intro-copy > p:last-child, .admin-console-nav a, .admin-task > svg,
+        .admin-app-footer),
+:root[data-theme=dark] input::placeholder,
+:root[data-theme=dark] textarea::placeholder { color: var(--muted); }
+:root[data-theme=dark] :is(.admin-console-nav a:hover, .admin-console-nav [aria-current=page]) {
+    color: var(--cyan);
+    background: var(--surface-3);
+}
+:root[data-theme=dark] :is(.payment-status, .status-pill) { color: var(--muted); background: var(--surface-3); }
+:root[data-theme=dark] :is(.status-active, .status-approved, .status-success, .status-resolved) {
+    color: #a9e7be;
+    background: #213d34;
+}
+:root[data-theme=dark] :is(.status-pending, .status-open, .status-changes_requested, .status-requested) {
+    color: var(--warning);
+    background: #403522;
+}
+:root[data-theme=dark] :is(.field-error, .status-blocked, .status-locked, .status-rejected, .status-failed) {
+    color: var(--danger);
+    background: #472c38;
+}
+.admin-app .login-main { position: relative; padding-block-start: max(62px, 5vh); }
+.login-theme-toggle { position: absolute; top: 12px; right: 16px; }
+
 body { margin: 0; min-width: 320px; background: var(--bg); color: var(--ink); line-height: 1.6; }
 [hidden] { display: none !important; }
 a { color: inherit; text-decoration: none; }
