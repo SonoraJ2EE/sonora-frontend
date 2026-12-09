@@ -1,6 +1,21 @@
 ﻿# Sonora Frontend
 
-Frontend Sonora chạy độc lập bằng Vite, HTML, CSS và JavaScript modules. Không cần Java, Spring Boot, Thymeleaf, database hay Python để chạy giao diện.
+Giao diện web nghe nhạc Sonora cho người nghe, nghệ sĩ và quản trị viên. Vite build HTML, CSS và JavaScript modules. Các chức năng dùng dữ liệu thật gọi API Spring theo cùng origin.
+
+[Nghe nhạc trên Sonora](https://sonoraj2ee.vercel.app/) · [Sonora Admin](https://sonoraj2ee.vercel.app/admin/) · [Kho mã backend](https://github.com/SonoraJ2EE/Sonora_backend)
+
+## Chức năng chính
+
+| Khu vực | Chức năng |
+| --- | --- |
+| Nghe nhạc | Tìm kiếm, hàng chờ, phát ngẫu nhiên/lặp, yêu thích, lịch sử nghe và playlist có đổi thứ tự bài |
+| Thư viện và cộng đồng | Theo dõi nghệ sĩ, lưu album, chọn gu âm nhạc và tùy chọn công khai hồ sơ |
+| Tài khoản | Đăng ký, đăng nhập email hoặc Google, quản lý thiết bị, xác minh email và đặt lại mật khẩu |
+| Studio | Nộp hồ sơ nghệ sĩ, đăng nhạc và ảnh bìa, tạo album/EP, sắp thứ tự bài, thêm hoặc thay ảnh bìa album |
+| Quản trị | Tổng quan, duyệt bài và hồ sơ nghệ sĩ, xử lý báo cáo/khiếu nại, nhật ký và yêu cầu đối soát giao dịch |
+| Premium | Xem gói, thanh toán qua VNPay Sandbox và tra cứu kết quả giao dịch |
+
+Giao diện sáng/tối có trên trang nghe nhạc và quản trị. Studio nhận ảnh album JPG, PNG hoặc WebP tối đa 5 MB. Mở [Album trong Studio](https://sonoraj2ee.vercel.app/#artist-albums), tạo hoặc chỉnh sửa album rồi chọn ảnh và lưu. Album xuất hiện công khai khi có bài hát công khai đã được duyệt.
 
 ## Chạy local
 
@@ -11,19 +26,21 @@ npm ci
 npm run dev
 ```
 
-- Người nghe: http://127.0.0.1:5173/
-- Quản trị: http://127.0.0.1:5173/admin/
+- [Trang nghe nhạc local](http://127.0.0.1:5173/)
+- [Trang quản trị local](http://127.0.0.1:5173/admin/)
 
-Mặc định Vite chuyển tiếp `/api` đến [Sonora Backend trên Render](https://sonora-backend-0vtr.onrender.com).
-Danh mục bài hát, phát nhạc, đăng nhập, đăng ký, tên hiển thị, yêu thích và playlist riêng tư dùng API Spring.
-API Spring được mô tả trong [hợp đồng đầy đủ](docs/sonora-api-contract.md) và [OpenAPI JSON](docs/sonora.openapi.json).
-Chế độ Spring dùng API cho lịch sử nghe, gợi ý, thông báo, thống kê, upload, hồ sơ nghệ sĩ, album/EP, duyệt hồ sơ và xử lý email gửi thất bại.
-Cài đặt nghe nhạc, tìm kiếm gần đây và trạng thái đã đọc thông báo được lưu trên thiết bị.
-Kiểm duyệt bài hát và khóa người dùng dùng trang quản trị Spring. Các luồng cộng đồng, báo cáo, khiếu nại và quản lý phiên của fixture cần API bổ sung.
+Mặc định Vite dùng hợp đồng Spring và chuyển tiếp API đến [backend trên Render](https://sonora-backend-0vtr.onrender.com). Thao tác ghi ở chế độ này tác động lên dữ liệu của backend đã chọn.
 
-Đặt `VITE_DATA_MODE=demo` trong `.env.local` để dùng dữ liệu minh họa lưu trong trình duyệt.
-Trang nghe nhạc mở sẵn tài khoản Minh Anh. Vào `/#settings` để đổi vai trò Người nghe / Nghệ sĩ.
-Admin demo dùng `admin@example.test` và mật khẩu minh họa bất kỳ từ 8 ký tự.
+Để dùng Spring Boot trên máy, chạy backend theo [hướng dẫn setup](https://github.com/SonoraJ2EE/Sonora_backend/blob/main/README-SETUP.md), rồi tạo `.env.local` từ [mẫu cấu hình](.env.example).
+
+```dotenv
+VITE_DATA_MODE=api
+VITE_API_BASE=/api
+VITE_API_CONTRACT=spring
+API_PROXY_TARGET=http://127.0.0.1:8080
+```
+
+Khởi động lại Vite sau khi đổi cấu hình. Đặt `VITE_DATA_MODE=demo` để dùng dữ liệu minh họa lưu trong trình duyệt. Trong chế độ demo, mở `/#settings` để đổi vai trò. Trang quản trị demo dùng `admin@example.test` và mật khẩu minh họa bất kỳ từ 8 ký tự.
 
 ## Kiểm tra và build
 
@@ -33,28 +50,28 @@ npm run build
 npm run preview
 ```
 
-Build tạo `dist/` với `/index.html` cho người nghe và
-`/admin/index.html` cho quản trị. Preview: http://127.0.0.1:4173/.
-Điều hướng dùng hash (`/#library`, `/admin/#admin/songs`) nên reload route không cần Spring controller.
+Build tạo `dist/` với `index.html` cho người nghe và `admin/index.html` cho quản trị. Mở [bản preview local](http://127.0.0.1:4173/). Hai ứng dụng dùng hash để tải lại trực tiếp các route như `/#library` và `/admin/#admin/songs`.
 
-## Cấu hình API
+Để chạy kiểm thử phiên trên trình duyệt, cài Chromium bằng `npx playwright install chromium`, rồi chạy `npm run test:browser`.
 
-Khi triển khai `dist/`, cấu hình reverse proxy cùng origin cho `/api/`, `/oauth2/` và `/login/oauth2/` để giữ cookie phiên và CSRF.
-Chuyển tiếp public host và scheme qua header `Forwarded`, đăng ký `<frontend-origin>/login/oauth2/code/google` trong Google Cloud và đặt `GOOGLE_SUCCESS_URL=<frontend-origin>/#account` trên backend.
+## Production
 
-Bản dev và preview ánh xạ `/premium?orderRef=…` sang `/#payment-result/…`.
-Khi deploy riêng, cấu hình VNPay trả về endpoint backend qua origin frontend và chuyển hướng phản hồi `303` của endpoint đó về màn hình kết quả frontend với cùng `orderRef`.
-Nếu VNPay vẫn trả về origin Render, trang kết quả của backend tiếp tục xử lý lượt quay về. Frontend có thể tra lại đơn trong lịch sử giao dịch.
-Proxy trong Vite chỉ phục vụ dev và preview. Các biến `VITE_*` là cấu hình công khai.
+Vercel triển khai frontend từ `main`. [`vercel.json`](vercel.json) chuyển tiếp `/api/*`, các đường dẫn Google OAuth và hai trang xác minh email/đặt lại mật khẩu cùng tài nguyên của chúng sang Render. Trình duyệt dùng API cùng origin để giữ cookie phiên và CSRF. `API_PROXY_TARGET` dành cho dev/preview. Biến `VITE_*` là cấu hình công khai.
 
-Có thể kiểm tra chế độ HTTP với fixture độc lập trong repo này:
+- Khi đổi domain, đăng ký `<frontend-origin>/login/oauth2/code/google` trong Google Cloud. Đồng bộ `GOOGLE_REDIRECT_URI`, `GOOGLE_SUCCESS_URL=<frontend-origin>/#account`, `FRONTEND_ORIGIN` và `AUTH_PUBLIC_URL` trên backend theo domain triển khai.
+- VNPay quay về `/api/payments/vnpay/return`. Backend xác nhận thanh toán qua IPN và frontend đọc lại trạng thái đơn. Bản dev/preview hỗ trợ chuyển `/premium?orderRef=…` sang `/#payment-result/…`.
+
+Xem [hướng dẫn tích hợp](docs/frontend-integration.md), [bản tham khảo API](docs/sonora-api-contract.md) và [OpenAPI JSON đi kèm](docs/sonora.openapi.json). Các tính năng mới có thể xuất hiện trên OpenAPI của backend trước khi bản tham khảo trong repo được cập nhật.
+
+## Fixture HTTP
+
+Để kiểm thử hợp đồng API bằng dữ liệu giả lập, chạy fixture trong terminal riêng.
 
 ```sh
-# Terminal 1: API giả lập cho kiểm thử hợp đồng, không phải backend thật.
 npm run fixture
 ```
 
-Copy `.env.example` thành `.env.local`, đặt:
+Tạo `.env.local` từ `.env.example` và đặt các biến sau.
 
 ```dotenv
 VITE_DATA_MODE=api
@@ -63,7 +80,7 @@ VITE_API_CONTRACT=fixture
 API_PROXY_TARGET=http://127.0.0.1:8771
 ```
 
-Sau đó khởi động lại `npm run dev`. Xóa `.env.local` để quay về backend Render mặc định.
+Sau đó khởi động lại `npm run dev`. Bỏ các cấu hình fixture trong `.env.local` để quay về backend Render mặc định.
 
 ## Cấu trúc
 
