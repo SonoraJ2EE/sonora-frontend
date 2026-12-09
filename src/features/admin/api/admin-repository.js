@@ -28,7 +28,7 @@ export function createAdminRepository(config={}, {storage,fetcher,workspace=crea
             if (mode === 'api' && config.apiContract === 'spring') {
                 const actor = await request('/auth/me');
                 if (actor.role !== 'ADMIN') throw new ApiError('Tài khoản hiện tại chưa có quyền quản trị.', 403);
-                return {userId: String(actor.id), capabilities: ['artist.review']};
+                return {userId: String(actor.id), capabilities: ['artist.review', 'case.review']};
             }
             if(mode==='api'){const value=normalizeAccess(await request('/admin/access/me'));if(config.userId&&value.userId!==String(config.userId))throw new Error('Quyền quản trị không khớp phiên đăng nhập.');return value;}const state=workspace.read();const user=requireCapability(state,'overview.read');const accessRole=effectiveAccess(state,user);return normalizeAccess({userId:user.id,accessRole,capabilities:roleCapabilities[accessRole]});
         },

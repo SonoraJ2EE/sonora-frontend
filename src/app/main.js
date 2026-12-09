@@ -194,7 +194,7 @@ import { createSecurityFeature } from '../features/account/security.js';
     const community = createCommunityFeature({ ...featureContext, repository: engagementRepository });
     const casework = createCaseworkFeature({ ...featureContext, repository: engagementRepository, studioRepository: extensionStudioRepository, catalog });
     const onboarding = createOnboardingFeature({ ...featureContext, repository: engagementRepository, catalog, getRoute: () => route,
-        onLibraryChanged(value) { library = value; confirmedLibrary = structuredClone(value); refreshLibrary(); } });
+        onLibraryChanged(value) { library = { ...library, ...value }; confirmedLibrary = structuredClone(library); refreshLibrary(); } });
     const releases = createAlbumFeature({ ...featureContext, repository: createAlbumRepository(runtimeConfig, { storage, workspace: accountRepository.workspace }),
         studioRepository: extensionStudioRepository, catalog, playTrack: id => playTrack(id), onCatalogChanged: () => refreshCatalog() });
     const security = createSecurityFeature({ ...featureContext, repository: createSecurityRepository(runtimeConfig, { storage, workspace: accountRepository.workspace }),
@@ -835,7 +835,7 @@ import { createSecurityFeature } from '../features/account/security.js';
     };
     if (user) { premium.init(); accountRepository.getSettings().then(applySettings).catch(() => {}); }
     listening.init();
-    if (runtimeConfig.mode !== 'api' || runtimeConfig.apiContract !== 'spring') onboarding.init();
+    onboarding.init();
     if (bootErrors.length) {
         $('#app-status').hidden = false;
         $('#app-status').innerHTML = '<h2>Một số dữ liệu chưa tải được</h2><p></p><button class="button button-outline" type="button">Tải lại dữ liệu</button>';

@@ -71,7 +71,9 @@ async function renderRoute(focus = true) {
     try { parts = location.hash.slice(1).split('/').map(decodeURIComponent); }
     catch { parts = []; }
     let [route, id = ''] = parts;
-    if (!routes.has(route) || parts.length > 2 || (repository.spring && !['admin/applications','admin-application'].includes(route === 'admin' ? `admin/${id}` : route))) {
+    const springRoute = route === 'admin' ? ['applications', 'reports'].includes(id)
+        : ['admin-application', 'admin-report'].includes(route);
+    if (!routes.has(route) || parts.length > 2 || (repository.spring && !springRoute)) {
         [route, id] = defaultDestination.split('/');
         history.replaceState(null, '', `${location.pathname}#${defaultDestination}`);
     }

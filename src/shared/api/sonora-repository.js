@@ -250,9 +250,7 @@ export function createSonoraRepository(config = {}, { storage, fetcher, catalogS
                 if (body.cover || body.visibility === 'PUBLIC') throw new ApiError('Máy chủ hiện chỉ hỗ trợ playlist riêng tư và ảnh bìa mặc định.', 422);
                 const retained = existing.tracks.filter(id => body.tracks.includes(id));
                 const added = body.tracks.filter(id => !existing.tracks.includes(id));
-                if ([...retained, ...added].some((id, index) => id !== body.tracks[index])) {
-                    throw new ApiError('Máy chủ chưa hỗ trợ đổi thứ tự bài hát trong playlist.', 422);
-                }
+                const previousTrackIds = [...retained, ...added];
                 if (title !== existing.title || body.description !== existing.description) {
                     await request(path, {method: 'PUT', body: {name: title, description: body.description}});
                 }
@@ -260,6 +258,9 @@ export function createSonoraRepository(config = {}, { storage, fetcher, catalogS
                     await request(`${path}/songs/${encodeURIComponent(id)}`, {method: 'DELETE'});
                 }
                 for (const id of added) await request(`${path}/songs/${encodeURIComponent(id)}`, {method: 'POST'});
+                if (previousTrackIds.some((id, index) => id !== body.tracks[index])) {
+                    await request(`${path}/songs/order`, {method: 'PUT', body: {previousTrackIds, trackIds: body.tracks}});
+                }
                 return readSpringLibrary();
             }
             const result = mode === 'api' ? await request(`/me/playlists/${encodeURIComponent(playlistId)}`,{method:'PUT',body}) : { ...existing,...body,version:existing.version+1,shareId:body.visibility==='PUBLIC'?(existing.shareId || crypto.randomUUID()):null };

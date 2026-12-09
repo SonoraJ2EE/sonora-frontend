@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Cổng quản trị nội dung và vận hành Sonora.">
     <title>Đăng nhập | Sonora Admin</title>
+    <script src="/theme.js"></script>
     <link rel="icon" href="/images/admin-mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/src/features/admin/app/admin-app.css">
 </head>
@@ -17,6 +18,7 @@
         <p class="login-footnote">Cổng dành cho đội ngũ quản trị Sonora</p>
     </aside>
     <main class="login-main" id="admin-main">
+        <button class="button button-outline login-theme-toggle" type="button" data-theme-toggle aria-pressed="false">Chế độ tối</button>
         <form class="login-form flow-form" id="admin-login-form">
             <p class="eyebrow">Sonora Admin</p>
             <h2 id="admin-login-title">Đăng nhập quản trị</h2>
@@ -35,7 +37,7 @@
     <header class="admin-app-header">
         <a class="admin-brand" href="#admin/overview" data-view-link="admin/overview"><span class="admin-mark">S</span><span>Sonora <b>Admin</b></span></a>
         <span class="admin-workspace-label">Bàn làm việc quản trị</span>
-        <div class="admin-session"><span id="admin-current-user"></span><button class="button button-outline" id="admin-logout" type="button">Đăng xuất</button></div>
+        <div class="admin-session"><span id="admin-current-user"></span><button class="button button-outline" type="button" data-theme-toggle aria-pressed="false">Chế độ tối</button><button class="button button-outline" id="admin-logout" type="button">Đăng xuất</button></div>
     </header>
     <main class="admin-workspace-main" id="admin-workspace-main" tabindex="-1">
         <!-- include: src/features/admin/pages/preview.html -->
