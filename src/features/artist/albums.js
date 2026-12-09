@@ -1,4 +1,5 @@
 import {escapeHtml as e,icon,formatDate,formError,clearFormErrors} from '../../shared/ui/format.js';
+import {validateCover} from './api/studio-repository.js';
 export const releaseRoutes=new Set(['artist-albums','album-editor','release']);
 const errors='<p class="field-error" data-form-error role="alert" tabindex="-1" hidden></p>';
 export function createAlbumFeature({repository,studioRepository,getUser,requireUser,navigate,showToast,catalog,playTrack,onCatalogChanged=async()=>{}}) {
@@ -47,7 +48,6 @@ export function createAlbumFeature({repository,studioRepository,getUser,requireU
                 if(album?.status==='PUBLISHED')throw new Error('Thu hồi bản phát hành trước khi chỉnh sửa album.');selected=album?.tracks.map(track=>track.id)||[];requestId=crypto.randomUUID();editor();
                 if (repository.spring) {
                     const form = root().querySelector('form');
-                    form.querySelector('.file-drop').remove();
                     form.elements.title.maxLength = 100;
                     form.elements.title.closest('label').insertAdjacentHTML('afterend', '<label for="release-kind">Loại bản phát hành<select name="kind" id="release-kind"><option value="ALBUM">Album</option><option value="EP">EP</option></select></label>');
                     form.elements.kind.value = album?.kind || 'ALBUM';
@@ -65,7 +65,23 @@ export function createAlbumFeature({repository,studioRepository,getUser,requireU
     let objectUrl='';
     document.addEventListener('change',event=>{
         if(event.target.matches('[data-album-track]')){dirty=true;selected=event.target.checked?[...new Set([...selected,event.target.value])]:selected.filter(key=>key!==event.target.value);renderTracks();}
-        if(event.target.id==='release-cover-file'){dirty=true;const file=event.target.files[0];if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl='';event.target.setCustomValidity('');if(file){const valid=/\.(png|jpe?g|webp)$/i.test(file.name)&&['image/png','image/jpeg','image/webp'].includes(file.type)&&file.size>0&&file.size<=5*1024*1024;event.target.setCustomValidity(valid?'':'Chọn ảnh JPG, PNG hoặc WebP tối đa 5 MB.');if(valid){objectUrl=URL.createObjectURL(file);document.querySelector('[data-release-cover-preview]').src=objectUrl;}else event.target.reportValidity();}document.querySelector('[data-release-file-name]').textContent=file?.name||'Giữ ảnh hiện tại nếu không chọn ảnh mới.';}
+        if(event.target.id==='release-cover-file'){
+            dirty=true;
+            const input=event.target;
+            const file=input.files[0];
+            if(objectUrl)URL.revokeObjectURL(objectUrl);
+            objectUrl='';
+            input.setCustomValidity('');
+            try {
+                validateCover(file);
+                if(file)objectUrl=URL.createObjectURL(file);
+            } catch(error) {
+                input.setCustomValidity(error.message);
+                input.reportValidity();
+            }
+            root().querySelector('[data-release-cover-preview]').src=objectUrl||album?.coverUrl||'/images/placeholder.svg';
+            root().querySelector('[data-release-file-name]').textContent=file?.name||'Giữ ảnh hiện tại nếu không chọn ảnh mới.';
+        }
     });
     document.addEventListener('input',event=>{if(event.target.closest('#release-editor-form'))dirty=true;});
     document.addEventListener('submit',async(event)=>{
@@ -80,7 +96,7 @@ export function createAlbumFeature({repository,studioRepository,getUser,requireU
                 if(decision.action==='delete')await repository.remove(decision.album.id,decision.album.version);else await repository.setPublished(decision.album.id,decision.action==='publish',decision.album.version);
                 if(token===generation){dialog.close();await onCatalogChanged();if(token!==generation)return;await enter('artist-albums');showToast('Đã cập nhật album sau xác nhận.');}
             }
-        }catch(error){if(token===generation)formError(form,error);}finally{if(token===generation){busy=false;buttons.forEach(button=>button.disabled=false);const fieldset=form.querySelector('fieldset');if(fieldset)fieldset.disabled=false;}}
+        }catch(error){if(token===generation){form.querySelector('[data-album-save-status]')?.replaceChildren();formError(form,error);}}finally{if(token===generation){busy=false;buttons.forEach(button=>button.disabled=false);const fieldset=form.querySelector('fieldset');if(fieldset)fieldset.disabled=false;}}
     });
     document.addEventListener('click',async(event)=>{
         const button=event.target.closest('[data-album-action]');if(!button||button.disabled)return;const action=button.dataset.albumAction;

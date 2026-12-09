@@ -3,8 +3,52 @@ import assert from 'node:assert/strict';
 import { demoCatalog } from '../../features/music/api/demo-catalog.js';
 import { createSonoraRepository, normalizeCatalog, normalizeLibrary, safeMediaUrl } from '../../shared/api/sonora-repository.js';
 import { createHttpClient } from '../../shared/api/http-client.js';
+import { createAlbumRepository } from '../../features/artist/api/album-repository.js';
 const memoryStorage = () => { const data = new Map(); return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) }; };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+test('Spring album cover retries reuse the release and its public catalog prefers the album artwork', async () => {
+    const releases = '/api/artists/me/releases';
+    const ownCover = releases + '/8/cover';
+    const publicCover = '/api/artists/1/releases/8/cover';
+    const release = {id: 8, userId: 1, title: 'Album', kind: 'EP', createdAt: '2026-01-01T00:00:00Z'};
+    const song = {id: 3, uploaderId: 1, title: 'Track', status: 'ACTIVE', coverUrl: '/api/songs/3/cover'};
+    const cover = new File(['cover bytes'], 'cover.png', {type: 'image/png'});
+    const config = {mode: 'api', apiContract: 'spring', csrfToken: 'fixture-csrf', userId: '1'};
+    let creates = 0;
+    let uploads = 0;
+    const albums = createAlbumRepository(config, {fetcher: async (url, {method, headers, body}) => {
+        assert.equal(headers['X-CSRF-TOKEN'], 'fixture-csrf');
+        if (url === releases && method === 'POST') {
+            creates++;
+            return json(release, 201);
+        }
+        if (url === releases + '/8' && method === 'PUT') return json(release);
+        if (url === releases + '/8/songs') {
+            assert.deepEqual(JSON.parse(body), {songIds: [3]});
+            return json({release, songs: [song]});
+        }
+        assert.equal(url, ownCover);
+        assert.equal(method, 'PUT');
+        assert.ok(body instanceof FormData);
+        assert.equal(body.get('cover').name, 'cover.png');
+        assert.equal(await body.get('cover').text(), 'cover bytes');
+        return ++uploads === 1 ? json({}, 503) : json({release, songs: [song], coverUrl: ownCover});
+    }});
+    const draft = {title: 'Album', description: '', kind: 'EP', trackIds: ['3'], version: 0};
+    const options = {cover, requestId: 'cover-retry'};
+    await assert.rejects(albums.save(draft, options), /Chưa lưu được ảnh bìa/);
+    assert.equal((await albums.save(draft, options)).coverUrl, ownCover);
+    assert.equal(creates, 1);
+    const routes = {
+        '/api/songs': [song],
+        '/api/artists/1': {stageName: 'Artist'},
+        '/api/artists/1/releases?page=0&size=50': [{release, songs: [song], coverUrl: publicCover}]
+    };
+    const listener = createSonoraRepository(config, {fetcher: async url => json(routes[url])});
+    const catalog = await listener.getCatalog();
+    assert.equal(catalog.albums[0].cover, publicCover);
+    assert.equal(catalog.tracks[0].cover, song.coverUrl);
+});
 test('Spring song DTOs support singles and same-origin playback', async () => {
     const routes = {
         '/api/songs': [{id: 3, uploaderId: 1, title: 'Single', audioUrl: '/api/songs/3/stream', durationSeconds: 42}],
