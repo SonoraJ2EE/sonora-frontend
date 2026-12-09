@@ -91,7 +91,7 @@ export function createStudioRepository(config={}, {storage,fetcher,workspace=cre
             }
             if(mode==='api') {const value=await request('/artist/songs');if(!Array.isArray(value)) throw new Error('Danh sách bài đăng không hợp lệ.');return value.map(normalizeSubmission);}const state=workspace.read();const user=actor(state,['ARTIST','ADMIN']);return state.submissions.filter(item=>item.uploaderId===user.id).map(normalizeSubmission);
         },
-        async getSubmission(target,admin=false) { target=id(target);if(spring && !admin) return matching(await request(`/songs/${target}`),target,mapSong);if(mode==='api') return matching(await request(`${admin?'/admin':'/artist'}/songs/${target}`),target,normalizeSubmission);const state=workspace.read();const user=admin?requireCapability(state,'song.review'):actor(state,['ARTIST','ADMIN']);const found=state.submissions.find(item=>item.id===target && (admin || item.uploaderId===user.id));return normalizeSubmission(found); },
+        async getSubmission(target,admin=false) { target=id(target);if(spring) return matching(await request(`${admin?'/admin':''}/songs/${target}`),target,mapSong);if(mode==='api') return matching(await request(`${admin?'/admin':'/artist'}/songs/${target}`),target,normalizeSubmission);const state=workspace.read();const user=admin?requireCapability(state,'song.review'):actor(state,['ARTIST','ADMIN']);const found=state.submissions.find(item=>item.id===target && (admin || item.uploaderId===user.id));return normalizeSubmission(found); },
         async removeSong(target) { await request(`/songs/${id(target)}`, {method: 'DELETE', allowEmpty: true}); },
         async removeCover(target) { return mapSong(await request(`/songs/${id(target)}/cover`, {method: 'DELETE'})); },
         async submitSong(data,{audio,cover,requestId,existingId,version,signal}={}) {
@@ -133,7 +133,7 @@ export function createStudioRepository(config={}, {storage,fetcher,workspace=cre
             if(!song) {song={id:`submission-${crypto.randomUUID()}`,uploaderId:user.id,artistName:user.fullName,createdAt:new Date().toISOString(),version:0};state.submissions.push(song);}
             Object.assign(song,metadata,{status:'PENDING',moderationNote:'',version:song.version+1,requestId,audioName:audio?.name || song.audioName,coverName:cover?.name || song.coverName});workspace.write(state);return normalizeSubmission(song);
         },
-        async adminSongs(filter={}) {if(mode==='api')return readPage(await request(`/admin/songs${query(filter)}`),normalizeSubmission);const state=workspace.read();requireCapability(state,'song.review');return pageOf(state.submissions.map(normalizeSubmission),filter);},
+        async adminSongs(filter={}) {if(mode==='api')return readPage(await request(`/admin/songs${query(filter)}`),spring?mapSong:normalizeSubmission);const state=workspace.read();requireCapability(state,'song.review');return pageOf(state.submissions.map(normalizeSubmission),filter);},
         async adminUsers(filter={}) {if(mode==='api')return readPage(await request(`/admin/users${query(filter)}`),normalizeUser);const state=workspace.read();requireCapability(state,'user.read');return pageOf(state.users.map(normalizeUser),filter);},
         async adminApplications(filter={}) {
             if (spring) {
@@ -157,9 +157,17 @@ export function createStudioRepository(config={}, {storage,fetcher,workspace=cre
                 if (batch.length < 50) throw new ApiError('Không tìm thấy hồ sơ nghệ sĩ.', 404);
             }
         },
-        async moderate(target,action,{note='',version}={}) {
+        async moderate(target,action,{note='',version,updatedAt}={}) {
             target=id(target);if(!['approve','reject','block','unblock'].includes(action))throw new Error('Thao tác kiểm duyệt không hợp lệ.');
             if(['reject','block'].includes(action) && (!note.trim() || note.trim().length>2000))throw new Error('Nhập lý do từ 1 đến 2.000 ký tự.');
+            if (spring) {
+                const result = matching(await request(`/admin/songs/${target}/${action}`, {
+                    method: 'POST', body: {note: note.trim(), updatedAt}
+                }), target, mapSong);
+                if (result.status !== {approve:'ACTIVE',reject:'REJECTED',block:'BLOCKED',unblock:'ACTIVE'}[action])
+                    throw new Error('Spring returned an unexpected moderation status.');
+                return result;
+            }
             if(mode==='api'){const result=matching(await request(`/admin/songs/${target}/${action}`,{method:'POST',body:{moderationNote:note.trim(),version}}),target,normalizeSubmission);if(result.version<=version||result.status!=={approve:'ACTIVE',reject:'REJECTED',block:'BLOCKED',unblock:'ACTIVE'}[action])throw new Error('Máy chủ chưa xác nhận trạng thái kiểm duyệt mới.');return result;}
             const state=workspace.read();const moderator=requireCapability(state,'song.review');const song=state.submissions.find(item=>item.id===target);if(!song || song.version!==version)throw new ApiError('Bài hát đã thay đổi. Làm mới trước khi duyệt.',409);
             const permitted={approve:'PENDING',reject:'PENDING',block:'ACTIVE',unblock:'BLOCKED'};

@@ -12,6 +12,22 @@
     {
       "source": "/login/oauth2/:path*",
       "destination": "https://sonora-backend-0vtr.onrender.com/login/oauth2/:path*"
+    },
+    {
+      "source": "/account/verify-email",
+      "destination": "https://sonora-backend-0vtr.onrender.com/account/verify-email"
+    },
+    {
+      "source": "/account/reset-password",
+      "destination": "https://sonora-backend-0vtr.onrender.com/account/reset-password"
+    },
+    {
+      "source": "/js/account-action.js",
+      "destination": "https://sonora-backend-0vtr.onrender.com/js/account-action.js"
+    },
+    {
+      "source": "/assets/payments/premium.css",
+      "destination": "https://sonora-backend-0vtr.onrender.com/assets/payments/premium.css"
     }
   ]
 }
