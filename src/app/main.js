@@ -97,7 +97,7 @@ import { createSecurityFeature } from '../features/account/security.js';
     };
     const updateProfile = (value) => {
         user = value;
-        $('.profile-guest').hidden = Boolean(user);
+        if (sessionVerified) $('.profile-guest').hidden = Boolean(user);
         $('#home-title').textContent = user ? `Chào ${user.fullName}, nghe gì hôm nay?` : 'Nghe một chút, tìm một khoảng riêng.';
         $('.profile-mini strong').textContent = user?.fullName || 'Khách nghe nhạc';
         $('.avatar-button').setAttribute('aria-label', user ? `Tài khoản ${user.fullName}` : 'Đăng nhập hoặc đăng ký');
@@ -806,6 +806,7 @@ import { createSecurityFeature } from '../features/account/security.js';
         history.replaceState(null, '', `${location.pathname}#payment-result/${returnedOrder}`);
     }
     renderGrids(); renderSearch(); refreshLibrary(); setView(false);
+    $('.profile-guest').hidden = !sessionVerified || Boolean(user);
     const recommendations = document.createElement('section');
     recommendations.className = 'section-block';
     recommendations.hidden = true;
