@@ -2,6 +2,7 @@ import {createHttpClient,ApiError} from '../../../shared/api/http-client.js';
 import {createDemoWorkspace} from '../../account/api/account-repository.js';
 import {extensions,actor,id,text,now,notify,checked,imageUrl,rasterData} from '../../engagement/api/extension-core.js';
 import {validId,safeUrl} from '../../../shared/ui/format.js';
+import {validateCover} from './studio-repository.js';
 export function normalizeRelease(value) {
     if(!value||!validId(value.id)||!validId(value.ownerId)||typeof value.title!=='string'||!value.title.trim()||typeof value.description!=='string'||!['DRAFT','PUBLISHED'].includes(value.status)||!Number.isInteger(value.version)||value.version<0||!Array.isArray(value.tracks)||!Number.isFinite(Date.parse(value.createdAt)))throw new Error('Thông tin album không hợp lệ.');
     if(value.status==='PUBLISHED'&&!Number.isFinite(Date.parse(value.publishedAt)))throw new Error('Bản phát hành thiếu thời điểm công khai.');
@@ -13,9 +14,9 @@ export function createAlbumRepository(config={}, {storage,fetcher,workspace=crea
     const request=createHttpClient({...config,baseUrl:config.apiBase||'/api',fetcher});
     const spring = mode === 'api' && config.apiContract === 'spring';
     const pendingReleaseIds = new Map();
-    const mapSpringRelease = ({release, songs}, published = false) => ({
+    const mapSpringRelease = ({release, songs, coverUrl}, published = false) => ({
         ...normalizeRelease({
-            ...release, ownerId: release.userId, description: release.description || '', version: 0,
+            ...release, ownerId: release.userId, description: release.description || '', version: 0, coverUrl,
             status: published ? 'PUBLISHED' : 'DRAFT', publishedAt: published ? release.createdAt : null, tracks: songs
         }),
         kind: release.kind
@@ -40,7 +41,7 @@ export function createAlbumRepository(config={}, {storage,fetcher,workspace=crea
             id(requestId);if(key)key=id(key);const body={title:text(draft.title,120),description:text(draft.description,2000,false),trackIds:draft.trackIds,version:draft.version};
             if(!Array.isArray(body.trackIds)||body.trackIds.some(value=>!validId(value))||new Set(body.trackIds).size!==body.trackIds.length||body.trackIds.length>100||!Number.isInteger(body.version)||body.version<0)throw new Error('Chọn tối đa 100 bài hát, mỗi bài một lần.');
             if (spring) {
-                if (cover) throw new Error('Máy chủ chưa hỗ trợ ảnh bìa riêng cho bản phát hành.');
+                validateCover(cover);
                 const metadata = {title: text(draft.title, 100), description: body.description, kind: draft.kind === 'EP' ? 'EP' : 'ALBUM'};
                 const songIds = body.trackIds.map(Number);
                 if (songIds.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new Error('Danh sách bài hát không hợp lệ.');
@@ -48,13 +49,29 @@ export function createAlbumRepository(config={}, {storage,fetcher,workspace=crea
                 const existing = key || pendingReleaseIds.get(requestId);
                 const release = await request(existing ? `${path}/${existing}` : path, {method: existing ? 'PUT' : 'POST', body: metadata});
                 if (!key) pendingReleaseIds.set(requestId, id(release.id));
+                const releasePath = `${path}/${id(release.id)}`;
+                let saved;
                 try {
-                    const result = mapSpringRelease(await request(`${path}/${id(release.id)}/songs`, {method: 'PUT', body: {songIds}}));
-                    pendingReleaseIds.delete(requestId);
-                    return result;
+                    saved = await request(`${releasePath}/songs`, {method: 'PUT', body: {songIds}});
                 } catch (error) {
                     throw new Error(`Đã lưu thông tin bản phát hành. Chưa lưu được danh sách bài hát. ${error.message}`);
                 }
+                if (cover) {
+                    const upload = new FormData();
+                    upload.append('cover', cover);
+                    try {
+                        saved = await request(`${releasePath}/cover`, {method: 'PUT', body: upload, timeoutMs: 60000});
+                        if (!imageUrl(saved?.coverUrl)) throw new Error('Máy chủ chưa xác nhận ảnh bìa.');
+                    } catch (error) {
+                        throw new Error(`Đã lưu bản phát hành và danh sách bài hát. Chưa lưu được ảnh bìa. ${error.message}`);
+                    }
+                }
+                const result = mapSpringRelease(saved);
+                if (result.id !== id(release.id) || (config.userId && result.ownerId !== String(config.userId))) {
+                    throw new Error('Bản phát hành không khớp với yêu cầu lưu.');
+                }
+                pendingReleaseIds.delete(requestId);
+                return result;
             }
             const image=cover?await rasterData(cover):null;
             if(mode==='api'){

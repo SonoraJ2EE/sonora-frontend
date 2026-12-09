@@ -76,13 +76,14 @@ async function loadSpringCatalog(request) {
             if (batch.length < 50) return rows;
         }
     }));
-    const albums = releases.flat().flatMap(({release, songs: releaseSongs}) => {
+    const albums = releases.flat().flatMap(({release, songs: releaseSongs, coverUrl}) => {
         const albumTracks = releaseSongs.map(song => String(song.id)).filter(id => index.has(id));
         if (!albumTracks.length) return [];
         for (const id of albumTracks) index.get(id).albumId ||= release.id;
         return [{
             id: release.id, artistId: release.userId, title: release.title, description: release.description,
-            type: release.kind === 'EP' ? 'EP' : 'Album', tracks: albumTracks, cover: index.get(albumTracks[0]).cover
+            type: release.kind === 'EP' ? 'EP' : 'Album', tracks: albumTracks,
+            cover: safeMediaUrl(coverUrl) || index.get(albumTracks[0]).cover
         }];
     });
     return normalizeCatalog({tracks, artists, albums, collections: []}, {allowSingles: true});
