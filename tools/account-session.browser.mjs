@@ -258,10 +258,12 @@ test('desktop guest sidebar opens login directly and stays pinned at low height'
     const {browser, origin} = await start(t, 'api');
     const page = await browser.newPage({viewport: {width: 1280, height: 480}});
     await observe(page, origin);
-    await page.route(`${origin}/api/**`, route => {
+    const catalog = Promise.withResolvers();
+    await page.route(`${origin}/api/**`, async route => {
         const path = new URL(route.request().url()).pathname;
         if (path === '/api/auth/me') return route.fulfill({status: 401, json: {}});
         if (path === '/api/auth/csrf') return route.fulfill({json: csrf});
+        if (path === '/api/songs') await catalog.promise;
         return route.fulfill({json: path === '/api/songs' ? [] : {}});
     });
 
@@ -269,6 +271,9 @@ test('desktop guest sidebar opens login directly and stays pinned at low height'
     const guest = page.getByRole('link', {name: 'Khách nghe nhạc Chưa đăng nhập Đăng nhập'});
     const sidebarMenu = page.locator('#sidebar [data-action="account"]');
     const dialog = page.locator('#account-modal');
+    await page.getByText('Khách nghe nhạc', {exact: true}).filter({visible: true}).waitFor();
+    assert.equal(await guest.isVisible(), false);
+    catalog.resolve();
     await guest.waitFor();
     assert.equal(await sidebarMenu.isVisible(), false);
     const bottom = (await guest.boundingBox()).y + (await guest.boundingBox()).height;
