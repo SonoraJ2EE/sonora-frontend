@@ -97,6 +97,7 @@ import { createSecurityFeature } from '../features/account/security.js';
     };
     const updateProfile = (value) => {
         user = value;
+        $('.profile-guest').hidden = Boolean(user);
         $('#home-title').textContent = user ? `Chào ${user.fullName}, nghe gì hôm nay?` : 'Nghe một chút, tìm một khoảng riêng.';
         $('.profile-mini strong').textContent = user?.fullName || 'Khách nghe nhạc';
         $('.avatar-button').setAttribute('aria-label', user ? `Tài khoản ${user.fullName}` : 'Đăng nhập hoặc đăng ký');
@@ -845,7 +846,7 @@ import { createSecurityFeature } from '../features/account/security.js';
 })().catch((error) => {
     console.error('Sonora initialization failed:', error);
     document.body.classList.add('app-unavailable');
-    document.querySelectorAll('.main-nav, .player-bar, .bottom-nav, .topbar-search, .avatar-button, .profile-mini').forEach((node) => { node.inert = true; });
+    document.querySelectorAll('.main-nav, .player-bar, .bottom-nav, .topbar-search, .avatar-button, .profile-mini, .profile-guest').forEach((node) => { node.inert = true; });
     const status = document.querySelector('#app-status');
     if (!status) return;
     status.hidden = false;
