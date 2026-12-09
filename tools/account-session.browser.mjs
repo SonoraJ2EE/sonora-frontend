@@ -245,6 +245,61 @@ test('demo hydrates the demo account without an authentication request', async t
     assert.equal(await email.inputValue(), 'minhanh@example.test');
     assert.equal(await page.locator('.profile-mini strong').textContent(), 'Minh Anh');
     assert.equal(await page.locator('.avatar-button .avatar-fallback').textContent(), 'MA');
+    assert.equal(await page.locator('.profile-guest').isVisible(), false);
+    await page.locator('#sidebar [data-action="account"]').click();
+    await page.locator('#account-modal [data-account-action="logout"]').waitFor();
+    assert.equal(new URL(page.url()).hash, '#profile');
     assert.deepEqual(apiRequests, []);
     assert.deepEqual(documents, ['/']);
+});
+
+
+test('desktop guest sidebar opens login directly and stays pinned at low height', async t => {
+    const {browser, origin} = await start(t, 'api');
+    const page = await browser.newPage({viewport: {width: 1280, height: 480}});
+    await observe(page, origin);
+    await page.route(`${origin}/api/**`, route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === '/api/auth/me') return route.fulfill({status: 401, json: {}});
+        if (path === '/api/auth/csrf') return route.fulfill({json: csrf});
+        return route.fulfill({json: path === '/api/songs' ? [] : {}});
+    });
+
+    await page.goto(origin);
+    const guest = page.getByRole('link', {name: 'Khách nghe nhạc Chưa đăng nhập Đăng nhập'});
+    const sidebarMenu = page.locator('#sidebar [data-action="account"]');
+    const dialog = page.locator('#account-modal');
+    await guest.waitFor();
+    assert.equal(await sidebarMenu.isVisible(), false);
+    const bottom = (await guest.boundingBox()).y + (await guest.boundingBox()).height;
+    assert.ok(bottom <= 480 && bottom >= 450);
+    const scroll = page.locator('.sidebar-scroll');
+    assert.ok(await scroll.evaluate(node => { node.scrollTop = node.scrollHeight; return node.scrollTop; }));
+    const scrolled = await guest.boundingBox();
+    assert.equal(scrolled.y + scrolled.height, bottom);
+
+    const heading = page.locator('#login-title');
+    await guest.locator('.avatar-fallback').click();
+    await page.waitForURL('**/#login');
+    await page.locator('#login-form').waitFor();
+    assert.equal(await dialog.isVisible(), false);
+    assert.equal(await heading.evaluate(node => node === document.activeElement), true);
+
+    await page.goBack();
+    await page.locator('[data-view="home"]').waitFor();
+    const precedingLink = page.locator('.premium-entry');
+    await precedingLink.focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await guest.evaluate(node => node === document.activeElement && node.matches(':focus-visible')), true);
+    await page.keyboard.press('Enter');
+    await page.waitForURL('**/#login');
+    await page.locator('#login-form').waitFor();
+    assert.equal(await heading.evaluate(node => node === document.activeElement), true);
+
+    await page.setViewportSize({width: 390, height: 844});
+    await page.locator('.mobile-menu').click();
+    assert.equal(await guest.isVisible(), false);
+    await sidebarMenu.click();
+    await dialog.waitFor();
+    assert.equal(new URL(page.url()).hash, '#login');
 });
